@@ -2,6 +2,7 @@
 import type { List } from "../shared/types.ts";
 import { el } from "./dom.ts";
 import { setUpPlayer, videoPicture } from "./player.ts";
+import { qrCode } from "./qr.ts";
 import * as storage from "./storage.ts";
 import { withoutBlanks } from "./list-edit.ts";
 
@@ -44,6 +45,18 @@ function setStyle(next: Style) {
 $("view-list").addEventListener("click", () => setStyle("list"));
 $("view-cards").addEventListener("click", () => setStyle("cards"));
 $("print").addEventListener("click", () => window.print());
+
+// A QR code of this page's address, so a phone camera can open the same list and style.
+const phone = $("phone") as HTMLDialogElement;
+$("open-on-phone").addEventListener("click", () => {
+  $("phone-code").replaceChildren(qrCode(location.href, "QR code that opens this list"));
+  $("phone-address").textContent = location.href;
+  phone.showModal();
+});
+$("phone-close").addEventListener("click", () => phone.close());
+phone.addEventListener("click", (event) => {
+  if (event.target === phone) phone.close();
+});
 setUpPlayer();
 
 const id = params.get("list") ?? "";

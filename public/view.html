@@ -15,11 +15,22 @@
         <button id="view-list" type="button" aria-pressed="true">List</button>
         <button id="view-cards" type="button" aria-pressed="false">Cards</button>
       </div>
+      <button id="open-on-phone" type="button" title="Show a code to scan with your phone's camera">Open on phone</button>
       <button id="print" type="button" class="primary">Print</button>
     </div>
   </header>
 
   <main id="view-body" class="schedule"></main>
+
+  <dialog id="phone" class="phone" aria-labelledby="phone-title">
+    <h2 id="phone-title">Open on your phone</h2>
+    <p>Point your iPhone's camera at this code, then tap the link that appears.</p>
+    <div id="phone-code" class="phone-code"></div>
+    <p id="phone-address" class="phone-address"></p>
+    <p class="phone-note">The phone needs to be on your home Wi-Fi for now, and it will warn about the
+      certificate the first time. That goes away once the site is public.</p>
+    <button id="phone-close" type="button" class="primary">Done</button>
+  </dialog>
 
   <dialog id="player" class="player" aria-label="Video">
     <div class="player-head">

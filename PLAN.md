@@ -59,6 +59,7 @@ Three columns:
   pictures no list uses.
 - **View page:** `view.html?list=<id>` opens from View in the Select column, in a new tab. It shows
   the saved list as a List or as Cards, 3.5 × 2 in business cards like the old site, with Print.
+  Open on phone shows a QR code of the page's address for an iPhone camera to scan.
 - **Sending:** read-only short links with a random code, and a Copy link button first. They'll
   point at the view page. Email opens the user's own mail app with the link.
 - **Web search (done):** a Pictures search box in the Select column. The server reads Bing's
@@ -83,6 +84,10 @@ printing, paid subscriptions, email, Golf and Minds.
 ## Later
 
 Saving to iPhone, sending texts from the app, and a Claude connector for agents.
+
+The owner plans to replace the paid Pair CGI site with this app; it once had paying users at
+$20 a year. Printers are still unreliable and iPhones are everywhere, so sending a list to a phone
+matters most, possibly with a companion iPhone app that uses this app's API.
 
 ## Build order
 

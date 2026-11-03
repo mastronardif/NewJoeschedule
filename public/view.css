@@ -136,6 +136,20 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
   font-size: 14px;
 }
 
+.phone {
+  width: min(380px, 92vw);
+  padding: 20px;
+  border: 0;
+  border-radius: 12px;
+  text-align: center;
+}
+.phone::backdrop { background: rgb(0 0 0 / .55); }
+.phone h2 { margin: 0 0 6px; font-size: 20px; color: var(--accent); }
+.phone p { margin: 0 0 10px; }
+.phone-code svg { display: block; width: 260px; height: 260px; margin: 6px auto 10px; }
+.phone-address { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.phone-note { font-size: 13px; color: var(--muted); }
+
 .player { width: min(900px, 92vw); padding: 0; border: 0; border-radius: 10px; background: #111; }
 .player::backdrop { background: rgb(0 0 0 / .7); }
 .player-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; }
@@ -150,7 +164,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 @page { size: letter; margin: 0.5in; }
 @media print {
   body { background: #fff; }
-  .view-tools, .video-badge { display: none; }
+  .view-tools, .video-badge, .phone { display: none; }
   .view-top { padding: 0 0 0.2in; }
   .schedule { padding: 0; max-width: none; }
   .step { border-color: #999; }
