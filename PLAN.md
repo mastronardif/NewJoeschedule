@@ -36,7 +36,10 @@ Three columns:
   Docker or Postgres.
 - **Databases:** a separate Postgres container for development. The live version uses the existing
   OpenHost Postgres, with its own database and login.
-- **Frontend:** a single page in plain JavaScript with no build step. SortableJS handles dragging.
+- **Language:** TypeScript throughout, partly for job prospects. Node runs the server's `.ts` files
+  directly, `tsc` only checks types, and `shared/types.ts` is used by both the server and the page.
+- **Frontend:** a single page in TypeScript with no framework. esbuild bundles `client/` into
+  `public/build/`, and SortableJS handles dragging.
 - **Storage:** lists in Postgres, with their own database and login, and pictures as files in a
   Docker volume, all behind one small module.
 - **Rows:** a picture or video link, text, and an optional short label like "7:00pm" or "Reward".

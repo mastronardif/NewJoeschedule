@@ -8,7 +8,7 @@ services:
       dockerfile: Dockerfile.dev
     image: joeschedule-dev:26
     init: true
-    command: sh -c "npm ci && exec node --watch src/server.js"
+    command: sh -c "npm ci && npm run build && exec node --watch src/server.ts"
     restart: unless-stopped
     environment:
       HOST: 0.0.0.0

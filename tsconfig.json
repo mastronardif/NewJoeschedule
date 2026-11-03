@@ -1,0 +1,17 @@
+{
+  // Only checks types. Node runs the server's .ts files directly and esbuild bundles
+  // the client, so erasableSyntaxOnly keeps out syntax Node can't strip.
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "target": "esnext",
+    "module": "nodenext",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "client", "shared", "test", "scripts"]
+}

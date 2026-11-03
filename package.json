@@ -4,13 +4,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/server.js",
-    "test": "node --test \"test/*.test.js\"",
-    "make-samples": "node scripts/make-samples.js"
+    "start": "node src/server.ts",
+    "build": "esbuild client/app.ts --bundle --format=esm --sourcemap --outfile=public/build/app.js --log-level=warning",
+    "typecheck": "tsc",
+    "test": "npm run typecheck && npm run build && node --test \"test/*.test.ts\"",
+    "make-samples": "node scripts/make-samples.ts"
   },
   "dependencies": {
     "express": "^5.1.0",
-    "pg": "^8.16.0",
-    "sortablejs": "^1.15.6"
+    "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "@types/sortablejs": "^1.15.8",
+    "esbuild": "^0.25.0",
+    "sortablejs": "^1.15.6",
+    "typescript": "^5.9.0"
   }
 }

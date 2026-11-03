@@ -2,9 +2,9 @@
 # Copies the project from this PC to the HP, where the containers mount it.
 # Run it from Git Bash.
 #
-#   scripts/sync.sh          copy changes; the app restarts by itself
-#   scripts/sync.sh up       copy, then build and start the containers
-#   scripts/sync.sh test     copy, then run the tests in the container
+#   scripts/sync.sh          copy changes and rebuild the page; the server restarts by itself
+#   scripts/sync.sh up       copy, then rebuild and restart the containers (after package changes)
+#   scripts/sync.sh test     copy, then type check and run the tests in the container
 #   scripts/sync.sh logs     follow the app's logs
 #   scripts/sync.sh tunnel   open http://localhost:3000 on this PC until Ctrl+C
 set -euo pipefail
@@ -23,9 +23,10 @@ copy_files() {
         mkdir -p ~/$REMOTE_DIR
         cd ~/$REMOTE_DIR
         tee .incoming.tar | tar -xmf -
-        # Remove files that were deleted on the PC. .env exists only on the HP.
+        # Remove files that were deleted on the PC. .env and the built page exist only on the HP.
         tar -tf .incoming.tar > .manifest
-        find . -type f -not -name .env -not -name .incoming.tar -not -name .manifest -printf '%P\n' \
+        find . -type f -not -name .env -not -name .incoming.tar -not -name .manifest \
+            -not -path './public/build/*' -printf '%P\n' \
           | grep -Fxvf .manifest | xargs -r -d '\n' rm -f --
         rm -f .incoming.tar .manifest"
   echo "Copied to $HP:~/$REMOTE_DIR"
@@ -34,6 +35,7 @@ copy_files() {
 case "${1:-}" in
   "")
     copy_files
+    ssh "$HP" "cd ~/$REMOTE_DIR && docker compose exec -T app npm run build"
     ;;
   up)
     copy_files
@@ -44,7 +46,9 @@ case "${1:-}" in
           umask 077
           echo \"POSTGRES_PASSWORD=\$(openssl rand -hex 24)\" > .env
         fi
-        docker compose up -d --build"
+        docker compose up -d --build
+        # npm ci only runs when the app starts, so pick up any package changes.
+        docker compose restart app"
     ;;
   test)
     copy_files
