@@ -8,8 +8,8 @@ and everything stays local for now.
 
 - Done: dev container, using `Dockerfile.dev` and `compose.yaml` (Node 26.13.0, git, curl).
 - Done: build step 1 runs on the laptop in `joeschedule-app-1` and `joeschedule-db-1` (2026-11-02).
-  Reach it with `scripts/sync.sh tunnel`, then http://localhost:3000. Not committed to git yet.
-- Next: the `/joeschedule/` route through Nginx, and then the laptop features in build step 3.
+  Reach it at https://192.168.1.45/joeschedule/ through the OpenHost Nginx, on the home network only.
+- Next: the laptop features in build step 3, starting with uploads and web search.
 - Done on the laptop (HPEliteBook01), per the OpenHost notes of 2026-11-02: Ubuntu Server, Docker,
   and Nginx, Postgres and sample apps running from `C:\FxM\Dev\OpenHost\OpenHost\server`. It's on
   home Wi-Fi with no router ports forwarded.
@@ -73,8 +73,8 @@ Saving to iPhone, sending texts from the app, and a Claude connector for agents.
 
 - Laptop: the app has no login, and anyone on the home Wi-Fi can reach Nginx. Use sample data only
   there until login is built.
-- Laptop: Nginx needs a `/joeschedule/` route and a larger `client_max_body_size` for uploads, and
-  the frontend must use relative URLs because Nginx strips the path prefix.
+- Laptop: Nginx needs a larger `client_max_body_size` for uploads, and the frontend must keep using
+  relative URLs because Nginx strips the path prefix.
 - Old site: security notes are in `PRIVATE-NOTES.md`, which stays out of git.
 - Add a password in Nginx before the first real list or photo goes on the laptop.
 - GitHub: `mastronardif/NewJoeschedule` stays private. To go public for recruiters, publish a fresh
