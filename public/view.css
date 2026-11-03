@@ -1,0 +1,159 @@
+:root {
+  --bg: #f4f5f2;
+  --panel: #ffffff;
+  --ink: #23302c;
+  --muted: #5e6b66;
+  --line: #d8ddd8;
+  --accent: #1f6f5c;
+  --accent-soft: #e0f0ea;
+  --danger: #a33a2c;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+h1, p { margin: 0; }
+
+button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.view-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.view-top h1 { font-size: 22px; color: var(--accent); }
+.view-tools { display: flex; gap: 8px; }
+.toggle { display: flex; }
+.toggle button:first-child { border-radius: 6px 0 0 6px; }
+.toggle button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.toggle button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+
+.hint { padding: 0 16px; color: var(--muted); }
+
+/* List: one step after another, the picture with its text underneath, as on the old site.
+   Each picture keeps its own shape, so a wide one such as a guitar tab stays readable. */
+.schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 16px 24px;
+}
+.step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  break-inside: avoid;
+}
+/* Shown at its own size, but never wider than the page or taller than about half a screen. */
+.step-picture {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 340px;
+  border-radius: 6px;
+}
+.step .video-picture { max-width: 100%; }
+.step-picture.missing { width: 200px; height: 120px; }
+.step-text { font-size: 22px; text-align: center; overflow-wrap: anywhere; }
+
+/* Cards: business-card size, as on the old site, two across on letter paper. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 3.5in);
+  justify-content: center;
+  gap: 0.25in;
+  padding: 0 16px 24px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 3.5in;
+  height: 2in;
+  padding: 8px;
+  border: 1px solid #000;
+  background: #fff;
+  overflow: hidden;
+  break-inside: avoid;
+}
+.card-picture { display: block; max-width: 100%; height: 1.35in; object-fit: contain; }
+.card-text { font-size: 15px; text-align: center; line-height: 1.2; }
+
+.empty { display: block; }
+.step-picture.empty, .card-picture.empty { visibility: hidden; }
+.missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--danger);
+  background: #fbeeec;
+  color: var(--danger);
+  font-size: 12px;
+}
+.card-picture.missing { width: 1.35in; }
+
+.video-picture { position: relative; display: block; padding: 0; border: 0; background: none; cursor: pointer; }
+.video-badge {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+}
+
+.player { width: min(900px, 92vw); padding: 0; border: 0; border-radius: 10px; background: #111; }
+.player::backdrop { background: rgb(0 0 0 / .7); }
+.player-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; }
+.player-head a { color: #fff; }
+.player-body iframe, .player-body video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+
+@media (max-width: 560px) {
+  .step-picture { max-height: 260px; }
+  .step-text { font-size: 19px; }
+}
+
+@page { size: letter; margin: 0.5in; }
+@media print {
+  body { background: #fff; }
+  .view-tools, .video-badge { display: none; }
+  .view-top { padding: 0 0 0.2in; }
+  .schedule { padding: 0; max-width: none; }
+  .step { border-color: #999; }
+  .step-picture { max-height: 3.5in; }
+  .cards { padding: 0; justify-content: start; }
+}

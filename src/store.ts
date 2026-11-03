@@ -1,4 +1,5 @@
 // All database access goes through here.
+import { createHash } from "node:crypto";
 import pg from "pg";
 import type { List, ListInput, ListKind, ListSummary, Row } from "../shared/types.ts";
 import { SAMPLE_CATEGORIES, SAMPLE_LISTS } from "./sample-data.ts";
@@ -16,10 +17,34 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS list_rows (
     list_id bigint NOT NULL REFERENCES lists (id) ON DELETE CASCADE,
     position integer NOT NULL,
-    media text NOT NULL DEFAULT '',
+    picture text NOT NULL DEFAULT '',
+    video text NOT NULL DEFAULT '',
     text text NOT NULL DEFAULT '',
-    label text NOT NULL DEFAULT '',
     PRIMARY KEY (list_id, position)
+  );
+
+  -- Databases made before rows had videos: rename media to picture, then add video.
+  DO $$
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'list_rows' AND column_name = 'media'
+    ) THEN
+      ALTER TABLE list_rows RENAME COLUMN media TO picture;
+    END IF;
+  END $$;
+  ALTER TABLE list_rows ADD COLUMN IF NOT EXISTS video text NOT NULL DEFAULT '';
+  -- Rows had a short label, such as a time, until it was dropped as unused.
+  ALTER TABLE list_rows DROP COLUMN IF EXISTS label;
+
+  -- Pasted and uploaded pictures. Rows point at them as pictures/<id>, the same way as a link.
+  -- The fingerprint lets the same picture be saved once, however often it's pasted.
+  CREATE TABLE IF NOT EXISTS pictures (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    sha256 text NOT NULL UNIQUE,
+    content_type text NOT NULL,
+    data bytea NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
   );
 `;
 
@@ -53,10 +78,10 @@ export function createStore(pool: pg.Pool) {
   }
 
   async function insertRows(client: pg.PoolClient, listId: string, rows: Row[]) {
-    for (const [position, { media, text, label }] of rows.entries()) {
+    for (const [position, { picture, video, text }] of rows.entries()) {
       await client.query(
-        "INSERT INTO list_rows (list_id, position, media, text, label) VALUES ($1, $2, $3, $4, $5)",
-        [listId, position, media, text, label],
+        `INSERT INTO list_rows (list_id, position, picture, video, text) VALUES ($1, $2, $3, $4, $5)`,
+        [listId, position, picture, video, text],
       );
     }
   }
@@ -77,7 +102,7 @@ export function createStore(pool: pg.Pool) {
     );
     if (!list) return null;
     const { rows } = await pool.query<Row>(
-      "SELECT media, text, label FROM list_rows WHERE list_id = $1 ORDER BY position",
+      "SELECT picture, video, text FROM list_rows WHERE list_id = $1 ORDER BY position",
       [id],
     );
     return { ...list, rows };
@@ -137,6 +162,26 @@ export function createStore(pool: pg.Pool) {
         return true;
       });
       return found ? getList(id) : null;
+    },
+
+    // Returns the picture's id. Saving the same picture again returns the id it already has.
+    async savePicture(data: Buffer, contentType: string) {
+      const sha256 = createHash("sha256").update(data).digest("hex");
+      const { rows: [{ id }] } = await pool.query<{ id: string }>(
+        `INSERT INTO pictures (sha256, content_type, data) VALUES ($1, $2, $3)
+         ON CONFLICT (sha256) DO UPDATE SET sha256 = EXCLUDED.sha256
+         RETURNING id`,
+        [sha256, contentType, data],
+      );
+      return id;
+    },
+
+    async getPicture(id: string) {
+      const { rows: [picture] } = await pool.query<{ contentType: string; data: Buffer }>(
+        `SELECT content_type AS "contentType", data FROM pictures WHERE id = $1`,
+        [id],
+      );
+      return picture ?? null;
     },
 
     async deleteList(id: string) {

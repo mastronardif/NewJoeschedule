@@ -10,6 +10,13 @@ import { SAMPLE_CATEGORIES, SAMPLE_LISTS } from "../src/sample-data.ts";
 
 const TEST_DB = "joeschedule_test";
 
+// The smallest valid PNG: one transparent pixel.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+
 let pool: Pool;
 let server: Server;
 let base: string;
@@ -25,22 +32,29 @@ async function call(method: string, path: string, body?: unknown) {
   return { status: response.status, body: (text ? JSON.parse(text) : null) as any };
 }
 
-async function resetTestDatabase() {
+async function resetDatabase(name: string) {
   const admin = createPool(process.env.DB_NAME);
-  await admin.query(`DROP DATABASE IF EXISTS ${TEST_DB} WITH (FORCE)`);
-  await admin.query(`CREATE DATABASE ${TEST_DB}`);
+  await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await admin.query(`CREATE DATABASE ${name}`);
   await admin.end();
 }
 
 before(async () => {
-  await resetTestDatabase();
+  await resetDatabase(TEST_DB);
   pool = createPool(TEST_DB);
   const store = createStore(pool);
   await store.migrate();
   await store.seedIfEmpty();
   await store.seedIfEmpty();
   await new Promise<void>((resolve) => {
-    server = createApp(store).listen(0, "127.0.0.1", () => resolve());
+    const fakeSearch = async (words: string, page: number) => {
+      if (words === "broken") throw new Error("Bing is down");
+      return { results: [{ picture: `https://tse1.mm.bing.net/th?id=${words}${page}` }], hasMore: page < 2 };
+    };
+    const fakeThumbnail = async () => PNG;
+    const fakeVideoInfo = async (link: string) =>
+      link.includes("youtube.com") ? { title: "A video", picture: "https://i.ytimg.com/vi/x/hqdefault.jpg" } : null;
+    server = createApp(store, { videoInfo: fakeVideoInfo, searchPictures: fakeSearch, fetchThumbnail: fakeThumbnail }).listen(0, "127.0.0.1", () => resolve());
   });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 });
@@ -50,7 +64,7 @@ after(async () => {
   await pool.end();
 });
 
-const sampleRow = { media: "samples/soap.svg", text: "Wash", label: "7:00pm" };
+const sampleRow = { picture: "samples/soap.svg", video: "https://www.youtube.com/watch?v=x", text: "Wash" };
 
 test("the sample data loads once", async () => {
   const { body } = await call("GET", "api/lists");
@@ -58,7 +72,12 @@ test("the sample data loads once", async () => {
 });
 
 test("a saved list comes back the same, in order", async () => {
-  const rows = [sampleRow, { media: "", text: "Text only", label: "" }, { media: "https://example.com/v", text: "", label: "" }];
+  const rows = [
+    sampleRow,
+    { picture: "", video: "", text: "Text only" },
+    { picture: "https://i.ebayimg.com/images/g/fRQAAeSw9Wpq1dOq/s-l1600.webp", video: "", text: "" },
+    { picture: "", video: "https://youtu.be/x", text: "" },
+  ];
   const created = await call("POST", "api/lists", { name: " Morning ", group: "Routines", rows });
   assert.equal(created.status, 201);
   assert.equal(created.body.name, "Morning");
@@ -107,7 +126,7 @@ test("categories can be read but not changed", async () => {
 
 test("a failed update leaves the list as it was", async () => {
   const { body: { id } } = await call("POST", "api/lists", { name: "Keep", rows: [sampleRow] });
-  const bad = await call("PUT", `api/lists/${id}`, { name: "Keep", rows: [{ media: "javascript:alert(1)" }] });
+  const bad = await call("PUT", `api/lists/${id}`, { name: "Keep", rows: [{ picture: "javascript:alert(1)" }] });
   assert.equal(bad.status, 400);
   assert.equal((await call("GET", `api/lists/${id}`)).body.rows.length, 1);
 });
@@ -119,10 +138,13 @@ test("bad input is refused", async () => {
     { name: 5 },
     { name: "x".repeat(201) },
     { name: "x", rows: "nope" },
-    { name: "x", rows: [{ media: "javascript:alert(1)" }] },
-    { name: "x", rows: [{ media: "samples/../../etc/passwd" }] },
+    { name: "x", rows: [{ picture: "javascript:alert(1)" }] },
+    { name: "x", rows: [{ picture: "samples/../../etc/passwd" }] },
+    { name: "x", rows: [{ picture: "http://example.com/a.png" }] },
+    { name: "x", rows: [{ video: "javascript:alert(1)" }] },
+    { name: "x", rows: [{ video: "samples/soap.svg" }] },
+    { name: "x", rows: [{ video: "http://example.com/v" }] },
     { name: "x", rows: [{ text: 5 }] },
-    { name: "x", rows: [{ label: "x".repeat(41) }] },
     { name: "x", rows: Array(501).fill({ text: "x" }) },
   ];
   for (const body of bad) {
@@ -147,7 +169,105 @@ test("ids that can't exist are not found", async () => {
 });
 
 test("the page and its files are served", async () => {
-  for (const path of ["", "build/app.js", "style.css", "samples/soap.svg"]) {
+  for (const path of ["", "build/app.js", "style.css", "view.html", "view.css", "build/view.js", "samples/soap.svg"]) {
     assert.equal((await fetch(base + path)).status, 200, path);
+  }
+});
+
+test("a database from before videos keeps its rows, without the old label", async () => {
+  const name = "joeschedule_upgrade_test";
+  await resetDatabase(name);
+  const oldPool = createPool(name);
+  try {
+    // The schema as it was in the first version.
+    await oldPool.query(`
+      CREATE TABLE lists (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        kind text NOT NULL DEFAULT 'list' CHECK (kind IN ('list', 'category')),
+        group_name text NOT NULL DEFAULT '',
+        name text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE list_rows (
+        list_id bigint NOT NULL REFERENCES lists (id) ON DELETE CASCADE,
+        position integer NOT NULL,
+        media text NOT NULL DEFAULT '',
+        text text NOT NULL DEFAULT '',
+        label text NOT NULL DEFAULT '',
+        PRIMARY KEY (list_id, position)
+      );
+      INSERT INTO lists (name) VALUES ('Old');
+      INSERT INTO list_rows (list_id, position, media, text, label) VALUES (1, 0, 'samples/soap.svg', 'Wash', '7:00pm');
+    `);
+    const store = createStore(oldPool);
+    await store.migrate();
+    await store.migrate();
+    const list = await store.getList("1");
+    assert.deepEqual(list?.rows, [{ picture: "samples/soap.svg", video: "", text: "Wash" }]);
+  } finally {
+    await oldPool.end();
+  }
+});
+
+test("video info comes back for video links and is refused for others", async () => {
+  const link = encodeURIComponent("https://www.youtube.com/watch?v=VwRMpaZxHbI");
+  const found = await call("GET", `api/video-info?link=${link}`);
+  assert.equal(found.status, 200);
+  assert.deepEqual(found.body, { title: "A video", picture: "https://i.ytimg.com/vi/x/hqdefault.jpg" });
+
+  assert.equal((await call("GET", `api/video-info?link=${encodeURIComponent("https://example.com/x")}`)).status, 400);
+  assert.equal((await call("GET", "api/video-info")).status, 400);
+});
+
+
+async function upload(body: Buffer, type = "image/png") {
+  const response = await fetch(`${base}api/pictures`, { method: "POST", headers: { "Content-Type": type }, body: new Uint8Array(body) });
+  return { status: response.status, body: await response.json() };
+}
+
+test("a pasted picture is saved once and served back exactly", async () => {
+  const first = await upload(PNG);
+  assert.equal(first.status, 201);
+  assert.match(first.body.picture, /^pictures\/\d+$/);
+  assert.deepEqual((await upload(PNG, "application/octet-stream")).body, first.body);
+
+  const served = await fetch(base + first.body.picture);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get("content-type"), "image/png");
+  assert.match(served.headers.get("cache-control") ?? "", /immutable/);
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()), PNG);
+
+  const saved = await call("POST", "api/lists", { name: "Tab", rows: [{ picture: first.body.picture, text: "Tab" }] });
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.rows[0].picture, first.body.picture);
+});
+
+test("only real pictures under 5 MB are saved", async () => {
+  assert.equal((await upload(Buffer.from("<svg onload=alert(1)>"), "image/png")).status, 400);
+  assert.equal((await upload(Buffer.alloc(0))).status, 400);
+  const tooBig = Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]);
+  assert.equal((await upload(tooBig)).status, 413);
+  assert.equal((await fetch(`${base}pictures/99999999`)).status, 404);
+  assert.equal((await fetch(`${base}pictures/abc`)).status, 404);
+});
+
+test("picture search returns rows and pages, and reports when Bing fails", async () => {
+  const first = await call("GET", "api/picture-search?q=dogs");
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.body, { page: 1, results: [{ picture: "https://tse1.mm.bing.net/th?id=dogs1" }], hasMore: true });
+  assert.equal((await call("GET", "api/picture-search?q=dogs&page=2")).body.hasMore, false);
+  assert.equal((await call("GET", "api/picture-search?q=")).status, 400);
+  assert.equal((await call("GET", "api/picture-search?q=dogs&page=0")).status, 400);
+  assert.equal((await call("GET", "api/picture-search?q=dogs&page=x")).status, 400);
+  assert.equal((await call("GET", "api/picture-search?q=broken")).status, 502);
+});
+
+test("a search picture is copied only from Bing's picture servers", async () => {
+  const saved = await call("POST", "api/pictures/from-search", { link: "https://tse1.mm.bing.net/th?id=x" });
+  assert.equal(saved.status, 201);
+  assert.match(saved.body.picture, /^pictures\/\d+$/);
+  for (const link of ["https://example.com/x.png", "http://tse1.mm.bing.net/th?id=x", "https://192.168.1.1/x", "https://tse1.mm.bing.net.evil.com/x", ""]) {
+    assert.equal((await call("POST", "api/pictures/from-search", { link })).status, 400, link);
   }
 });

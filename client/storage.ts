@@ -1,12 +1,14 @@
 // All saving and loading goes through here. Paths are relative because Nginx
 // serves the app under a path prefix on the HP.
-import type { List, ListInput, ListSummary } from "../shared/types.ts";
+import type { List, ListInput, ListSummary, VideoInfo } from "../shared/types.ts";
 
-async function request<T>(path: string, method = "GET", body?: ListInput): Promise<T> {
+// The body is sent as JSON, except a picture (a Blob), which is sent as it is.
+async function request<T>(path: string, method = "GET", body?: object): Promise<T> {
+  const isPicture = body instanceof Blob;
   const response = await fetch(path, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: body ? { "Content-Type": isPicture ? body.type || "application/octet-stream" : "application/json" } : undefined,
+    body: isPicture ? body : body ? JSON.stringify(body) : undefined,
   });
   if (response.status === 204) return undefined as T;
   const data = await response.json();
@@ -19,3 +21,13 @@ export const getList = (id: string) => request<List>(`api/lists/${id}`);
 export const createList = (list: ListInput) => request<List>("api/lists", "POST", list);
 export const updateList = (id: string, list: ListInput) => request<List>(`api/lists/${id}`, "PUT", list);
 export const deleteList = (id: string) => request<void>(`api/lists/${id}`, "DELETE");
+// Saves a pasted or chosen picture and returns the address a row points at.
+export const savePicture = (picture: Blob) =>
+  request<{ picture: string }>("api/pictures", "POST", picture);
+export type SearchPage = { page: number; results: { picture: string }[]; hasMore: boolean };
+export const searchPictures = (words: string, page: number) =>
+  request<SearchPage>(`api/picture-search?q=${encodeURIComponent(words)}&page=${page}`);
+// Saves a copy of a search result's picture and returns the address a row points at.
+export const copySearchPicture = (link: string) =>
+  request<{ picture: string }>("api/pictures/from-search", "POST", { link });
+export const videoInfo = (link: string) => request<VideoInfo>(`api/video-info?link=${encodeURIComponent(link)}`);

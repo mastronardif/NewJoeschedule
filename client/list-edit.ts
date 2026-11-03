@@ -4,33 +4,46 @@ import type { Row } from "../shared/types.ts";
 
 export type Edit = { rows: Row[]; selected: number };
 
-export const blankRow = (): Row => ({ media: "", text: "", label: "" });
+export const blankRow = (): Row => ({ picture: "", video: "", text: "" });
 
-export const isBlank = (row: Row) => !row.media && !row.text && !row.label;
+export const isBlank = (row: Row) => !row.picture && !row.video && !row.text;
 
 export const withoutBlanks = (rows: readonly Row[]) => rows.filter((row) => !isBlank(row));
 
-function fill(row: Row, item: Row): Row {
-  return { ...row, media: item.media, text: row.text || item.text };
+// There's always a blank row at the bottom to point at.
+function withBlankAtEnd(rows: Row[]) {
+  const last = rows[rows.length - 1];
+  if (!last || !isBlank(last)) rows.push(blankRow());
+  return rows;
 }
 
-// Point and shoot: put a picture in the selected row, then point at the next row.
-export function fillRow(rows: readonly Row[], selected: number, item: Row): Edit {
+// Point and shoot: copy the whole row (picture, video and text) into the selected row.
+// The selection stays where it was; you point at the next row yourself.
+export function shootRow(rows: readonly Row[], selected: number, item: Row): Edit {
   const next = [...rows];
-  next[selected] = fill(next[selected] ?? blankRow(), item);
-  if (selected + 1 === next.length) next.push(blankRow());
-  return { rows: next, selected: selected + 1 };
+  next[selected] = { ...item };
+  return { rows: withBlankAtEnd(next), selected };
 }
 
-// The arrow: add ticked pictures from the selected row on, without overwriting pictures.
+// Changes fields of the selected row and stays on it, such as adding a video link.
+export function updateRow(rows: readonly Row[], selected: number, changes: Partial<Row>): Edit {
+  const next = [...rows];
+  next[selected] = { ...(next[selected] ?? blankRow()), ...changes };
+  return { rows: withBlankAtEnd(next), selected };
+}
+
+// The arrow: copy the ticked rows in from the selected row on. They fill blank rows and go in
+// above anything else, so nothing is overwritten. The selection stays where it was.
 export function placeMany(rows: readonly Row[], selected: number, items: readonly Row[]): Edit {
-  let state: Edit = { rows: [...rows], selected };
+  const next = [...rows];
+  let at = selected;
   for (const item of items) {
-    const target = state.rows[state.selected];
-    const room = target?.media ? insertRow(state.rows, state.selected) : state;
-    state = fillRow(room.rows, room.selected, item);
+    const target = next[at];
+    if (target && !isBlank(target)) next.splice(at, 0, { ...item });
+    else next[at] = { ...item };
+    at += 1;
   }
-  return state;
+  return { rows: withBlankAtEnd(next), selected };
 }
 
 export function insertRow(rows: readonly Row[], selected: number): Edit {

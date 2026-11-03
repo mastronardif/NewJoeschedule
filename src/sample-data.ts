@@ -40,10 +40,10 @@ export const PICTURES = {
 
 type PictureKey = keyof typeof PICTURES;
 
-const row = (key: PictureKey, label = ""): Row => ({
-  media: `samples/${PICTURES[key].file}`,
+const row = (key: PictureKey): Row => ({
+  picture: `samples/${PICTURES[key].file}`,
+  video: "",
   text: PICTURES[key].text,
-  label,
 });
 
 const rowsOf = (keys: PictureKey[]) => keys.map((key) => row(key));
@@ -74,13 +74,8 @@ export const SAMPLE_LISTS: ListInput[] = [
     rows: rowsOf(["plate", "fork", "cup", "napkin"]),
   },
   {
-    name: "Night time, with times",
+    name: "Night time",
     group: "Schedules",
-    rows: [
-      row("pajamas", "7:00pm"),
-      row("teeth", "7:15pm"),
-      row("story", "7:30pm"),
-      row("moon", "8:00pm"),
-    ],
+    rows: rowsOf(["pajamas", "teeth", "story", "moon"]),
   },
 ];

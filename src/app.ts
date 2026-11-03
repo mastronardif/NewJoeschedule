@@ -1,16 +1,16 @@
 import express from "express";
 import type { ErrorRequestHandler } from "express";
+import { isPictureLink, MAX_PICTURE_BYTES, WEB_LINK } from "../shared/links.ts";
 import type { ListInput, Row } from "../shared/types.ts";
+import { pictureType } from "./pictures.ts";
 import { CategoryReadOnlyError } from "./store.ts";
 import type { Store } from "./store.ts";
+import { fetchThumbnail, isBingThumbnail, searchPictures } from "./picture-search.ts";
+import { videoInfo } from "./video-info.ts";
 
 const MAX_ROWS = 500;
 const MAX_NAME = 200;
 const MAX_TEXT = 2000;
-const MAX_LABEL = 40;
-
-// Sample pictures, or a full web link. Blocks javascript: links and paths out of samples/.
-const MEDIA_PATTERN = /^(samples\/[a-z0-9-]+\.svg|https?:\/\/\S+)?$/i;
 
 class BadRequest extends Error {}
 
@@ -24,12 +24,16 @@ function cleanString(value: unknown, field: string, max: number) {
 
 function parseRow(raw: unknown): Row {
   const row = (raw ?? {}) as Partial<Record<keyof Row, unknown>>;
-  const media = cleanString(row.media, "media", MAX_TEXT);
-  if (!MEDIA_PATTERN.test(media)) throw new BadRequest("media must be a sample picture or a web link");
+  const picture = cleanString(row.picture, "picture", MAX_TEXT);
+  if (picture && !isPictureLink(picture)) {
+    throw new BadRequest("picture must be a sample, a saved picture or an https:// link");
+  }
+  const video = cleanString(row.video, "video", MAX_TEXT);
+  if (video && !WEB_LINK.test(video)) throw new BadRequest("video must be an https:// link");
   return {
-    media,
+    picture,
+    video,
     text: cleanString(row.text, "text", MAX_TEXT),
-    label: cleanString(row.label, "label", MAX_LABEL),
   };
 }
 
@@ -51,6 +55,8 @@ const handleErrors: ErrorRequestHandler = (err, req, res, next) => {
     res.status(400).json({ error: err.message });
   } else if (err instanceof CategoryReadOnlyError) {
     res.status(409).json({ error: "Categories can't be changed" });
+  } else if (err.type === "entity.too.large") {
+    res.status(413).json({ error: "That's too large to save. Pictures can be up to 5 MB." });
   } else if (err.status >= 400 && err.status < 500) {
     // Errors from express.json, such as bad JSON or a body that's too large.
     res.status(err.status).json({ error: "Bad request" });
@@ -60,7 +66,11 @@ const handleErrors: ErrorRequestHandler = (err, req, res, next) => {
   }
 };
 
-export function createApp(store: Store) {
+// The parts that reach other sites, swappable so the tests don't depend on YouTube or Bing.
+const SERVICES = { videoInfo, searchPictures, fetchThumbnail };
+
+export function createApp(store: Store, services: Partial<typeof SERVICES> = {}) {
+  const { videoInfo: getVideoInfo, searchPictures: search, fetchThumbnail: download } = { ...SERVICES, ...services };
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "1mb" }));
@@ -98,6 +108,68 @@ export function createApp(store: Store) {
   app.delete("/api/lists/:id", async (req, res) => {
     if (await store.deleteList(req.params.id)) res.status(204).end();
     else res.status(404).json({ error: "List not found" });
+  });
+
+  app.get("/api/video-info", async (req, res) => {
+    const link = typeof req.query.link === "string" ? req.query.link.trim() : "";
+    const info = await getVideoInfo(link);
+    if (info) res.json(info);
+    else res.status(400).json({ error: "Only YouTube and Vimeo links have a picture and title" });
+  });
+
+  // The picture's bytes are the whole request body, whatever type the browser says it is.
+  app.post("/api/pictures", express.raw({ type: () => true, limit: MAX_PICTURE_BYTES }), async (req, res) => {
+    const data: unknown = req.body;
+    if (!Buffer.isBuffer(data) || data.length === 0) throw new BadRequest("No picture was sent");
+    const type = pictureType(data);
+    if (!type) throw new BadRequest("Only PNG, JPEG, WebP and GIF pictures can be saved");
+    res.status(201).json({ picture: `pictures/${await store.savePicture(data, type)}` });
+  });
+
+  // Bing picture search, shown as rows in the Source column.
+  app.get("/api/picture-search", async (req, res) => {
+    const words = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const page = Number(req.query.page ?? 1);
+    if (!words || words.length > 100) throw new BadRequest("Type what you're looking for, up to 100 characters");
+    if (!Number.isInteger(page) || page < 1 || page > 20) throw new BadRequest("page must be from 1 to 20");
+    try {
+      res.json({ page, ...(await search(words, page)) });
+    } catch (err) {
+      console.error("Picture search failed:", err);
+      res.status(502).json({ error: "Bing's picture search isn't answering right now. Try again, or use Google ↗." });
+    }
+  });
+
+  // Saves a copy of a search result's picture, so a list doesn't depend on Bing keeping it.
+  app.post("/api/pictures/from-search", async (req, res) => {
+    const link = typeof req.body?.link === "string" ? req.body.link : "";
+    if (!isBingThumbnail(link)) throw new BadRequest("Only Bing search pictures can be copied this way");
+    let data: Buffer;
+    try {
+      data = await download(link);
+    } catch (err) {
+      console.error("Saving a search picture failed:", err);
+      res.status(502).json({ error: "Couldn't get that picture from Bing. Try again." });
+      return;
+    }
+    const type = pictureType(data);
+    if (!type) throw new BadRequest("That search result isn't a picture");
+    res.status(201).json({ picture: `pictures/${await store.savePicture(data, type)}` });
+  });
+
+  // A saved picture never changes, so browsers can keep it for good.
+  app.get("/pictures/:id", async (req, res) => {
+    const picture = await store.getPicture(req.params.id);
+    if (!picture) {
+      res.status(404).end();
+      return;
+    }
+    res.set({
+      "Content-Type": picture.contentType,
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.send(picture.data);
   });
 
   app.use("/api", (req, res) => {

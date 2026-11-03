@@ -42,13 +42,33 @@ Three columns:
   `public/build/`, and SortableJS handles dragging.
 - **Storage:** lists in Postgres, with their own database and login, and pictures as files in a
   Docker volume, all behind one small module.
-- **Rows:** a picture or video link, text, and an optional short label like "7:00pm" or "Reward".
+- **Rows:** a picture, an optional video link, and text, shown picture on top with the text
+  underneath everywhere. The old label, such as a time, was dropped as unused. The app is for
+  picture schedules for autistic people, so missing pictures matter.
 - **Reordering:** keep point-and-shoot, and add drag-to-reorder.
-- **Picking:** click a picture to fill the selected row, or tick several and use the arrow.
-- **Pictures:** save a copy on the server when one is added. Videos stay as links.
-- **Sending:** read-only short links with a random code, and a Copy link button first.
-- **Web search:** an official image search API behind one module. Try Pixabay first, then Brave if
-  the results are too thin. Don't go back to parsing search pages.
+- **Picking:** a row is one record, as on the old site. Point at a row, then click a Source row to
+  copy all of it there, and the selection stays put. Or tick several and use the arrow.
+- **Videos:** clicking a video, in Source or the List, plays it over the page. YouTube uses its
+  privacy-enhanced player.
+- **Pictures:** a row's picture is a link, a sample, or a saved picture at `pictures/<id>`. Saved
+  pictures come from Ctrl+V (such as a Snipping Tool snip), Upload picture, or a file dropped on a
+  row. They're stored in Postgres in the `pictures` table, so one backup covers lists and pictures.
+  PNG, JPEG, WebP and GIF only, up to 5 MB, checked by their first bytes. Only https links work, and
+  a picture that won't load shows "Picture missing". Videos stay as links.
+- **Later for pictures:** a "keep a copy" button that saves a linked picture, and cleaning up saved
+  pictures no list uses.
+- **View page:** `view.html?list=<id>` opens from View in the Select column, in a new tab. It shows
+  the saved list as a List or as Cards, 3.5 × 2 in business cards like the old site, with Print.
+- **Sending:** read-only short links with a random code, and a Copy link button first. They'll
+  point at the view page. Email opens the user's own mail app with the link.
+- **Web search (done):** a Pictures search box in the Select column. The server reads Bing's
+  results page (`src/picture-search.ts`) and the results show as Source rows, 30 per page, for
+  point and shoot. Shooting a result saves a copy of Bing's thumbnail as a saved picture, fetched
+  only from Bing's picture servers. Google refuses framing and reading, so it opens in a new tab
+  for Copy image and Ctrl+V. The owner chose this knowing it breaks Bing's terms and can stop
+  working when Bing changes its page; a Bing frame was tried first and dragging from it failed.
+- **Web search, later:** add Brave or Pixabay through their official APIs as other choices in
+  `client/picture-search.ts`. Their keys go in the laptop's `.env`.
 - **Agents:** a revocable key per agent, drafts for review, and version history.
 - **Login:** none while it's local and single-user, but a real login before it goes public.
 - **Old data:** pictures and lists stay on the Pair web server. No import in the first version.
@@ -76,8 +96,9 @@ Saving to iPhone, sending texts from the app, and a Claude connector for agents.
 
 - Laptop: the app has no login, and anyone on the home Wi-Fi can reach Nginx. Use sample data only
   there until login is built.
-- Laptop: Nginx needs a larger `client_max_body_size` for uploads, and the frontend must keep using
-  relative URLs because Nginx strips the path prefix.
+- Laptop: the frontend must keep using relative URLs because Nginx strips the path prefix. Nginx
+  allows 6 MB bodies on `/joeschedule/`, set in OpenHost's `default.conf`.
+- Backups: lists and saved pictures are only on the laptop. Back up its JoeSchedule Postgres.
 - Old site: security notes are in `PRIVATE-NOTES.md`, which stays out of git.
 - Add a password in Nginx before the first real list or photo goes on the laptop.
 - GitHub: `mastronardif/NewJoeschedule` stays private. To go public for recruiters, publish a fresh

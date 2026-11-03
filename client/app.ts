@@ -1,8 +1,13 @@
 import Sortable from "sortablejs";
+import { looksLikeVideo, MAX_PICTURE_BYTES, WEB_LINK } from "../shared/links.ts";
 import type { List, ListSummary, Row } from "../shared/types.ts";
+import { el, picture } from "./dom.ts";
+import { PICTURE_SEARCHES } from "./picture-search.ts";
+import type { PictureSearch } from "./picture-search.ts";
+import { playLabel, playVideo, setUpPlayer, videoPicture } from "./player.ts";
 import * as storage from "./storage.ts";
 import {
-  blankRow, cutRow, fillRow, insertRow, isBlank, moveRow, pasteRow, placeMany, withoutBlanks,
+  blankRow, cutRow, insertRow, isBlank, moveRow, pasteRow, placeMany, shootRow, updateRow, withoutBlanks,
 } from "./list-edit.ts";
 import type { Edit } from "./list-edit.ts";
 
@@ -16,31 +21,23 @@ function newList(): Draft {
 const state = {
   summaries: [] as ListSummary[],
   source: null as List | null,
+  // A web picture search shown in the Source column instead of a list.
+  // The Bing search shown in the Source column, if any. Its results are in source.rows.
+  web: null as { words: string; page: number; hasMore: boolean } | null,
   ticked: new Set<number>(),
-  view: "grid" as "grid" | "rows",
+  view: "rows" as "grid" | "rows",
   list: newList(),
   selected: 0,
   clipboard: null as Row | null,
   dirty: false,
+  // True while a row is being dragged within the list, so it isn't mistaken for a dropped link.
+  sorting: false,
 };
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const $button = (id: string) => $(id) as HTMLButtonElement;
 const $input = (id: string) => $(id) as HTMLInputElement;
 const valueOf = (event: Event) => (event.target as HTMLInputElement).value;
-
-// Builds elements with textContent only, so saved text can never become page markup.
-function el(tag: string, props: Record<string, unknown> = {}, ...children: (Node | string | null)[]) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (key === "class") node.className = value as string;
-    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value as EventListener);
-    else if (key in node) Reflect.set(node, key, value);
-    else node.setAttribute(key, value as string);
-  }
-  node.append(...children.filter((child) => child !== null));
-  return node;
-}
 
 function showStatus(message: string, isError = false) {
   $("status").textContent = message;
@@ -64,11 +61,70 @@ function markDirty() {
   showStatus("Unsaved changes");
 }
 
-function picture(row: Row, className: string) {
-  return row.media
-    ? el("img", { src: row.media, alt: row.text, class: className, draggable: false })
-    : el("span", { class: `${className} empty`, "aria-hidden": "true" });
+// Asks for a link. Returns null if cancelled or not an https link, and "" to clear it.
+function askForLink(kind: "picture" | "video", current: string) {
+  const answer = prompt(`Paste a ${kind} link, starting with https://`, current);
+  if (answer === null) return null;
+  const link = answer.trim();
+  if (link && !WEB_LINK.test(link)) {
+    showStatus(`A ${kind} link must start with https://`, true);
+    return null;
+  }
+  return link;
 }
+
+// A picture dragged in from another browser tab, or a link to one.
+function droppedLink(data: DataTransfer) {
+  const html = data.getData("text/html");
+  const fromImage = html
+    ? new DOMParser().parseFromString(html, "text/html").querySelector("img")?.getAttribute("src")
+    : null;
+  const fromLink = data.getData("text/uri-list").split(/\r?\n/).find((line) => line && !line.startsWith("#"));
+  return [fromImage, fromLink].find((link) => link && WEB_LINK.test(link)) ?? null;
+}
+
+// Sets a row's video, then fills in its picture and text from the video if the row has none.
+async function addVideo(index: number, link: string) {
+  const edit = updateRow(state.list.rows, index, { video: link });
+  applyEdit(edit);
+  const row = edit.rows[index];
+  if (!link || (row.picture && row.text)) return;
+
+  showStatus("Getting the video's picture…");
+  const info = await storage.videoInfo(link).catch(() => null);
+  // Find the row again, since it may have moved while waiting.
+  const at = state.list.rows.indexOf(row);
+  if (at < 0 || row.video !== link) return;
+  if (!info?.picture && !info?.title) {
+    showStatus("Couldn't get a picture for that video", true);
+    return;
+  }
+  const { rows } = updateRow(state.list.rows, at, {
+    picture: row.picture || info.picture,
+    text: row.text || info.title,
+  });
+  applyEdit({ rows, selected: state.selected });
+}
+
+// Saves a pasted, dropped or chosen picture and puts it in a row. Only the picture changes.
+async function addPictureFile(index: number, file: File) {
+  if (file.size > MAX_PICTURE_BYTES) {
+    showStatus("That picture is too large. Pictures can be up to 5 MB.", true);
+    return;
+  }
+  const row = state.list.rows[index] ?? blankRow();
+  showStatus("Saving the picture…");
+  const { picture } = await storage.savePicture(file);
+  // Find the row again, since it may have moved while saving.
+  const at = state.list.rows.indexOf(row);
+  applyEdit(updateRow(state.list.rows, at < 0 ? index : at, { picture }));
+  showStatus("Picture saved. Save the list to keep it there.");
+}
+
+const imageFile = (files: Iterable<File>) => [...files].find((file) => file.type.startsWith("image/")) ?? null;
+
+const carriesLink = (event: DragEvent) =>
+  !state.sorting && !!event.dataTransfer?.types.some((type) => type === "text/uri-list" || type === "Files");
 
 // Select column
 
@@ -89,13 +145,20 @@ function renderSelect() {
 function selectSection(title: string, items: ListSummary[]) {
   return el("div", { class: "select-group" },
     el("h3", {}, title),
-    el("ul", {}, ...items.map((item) => el("li", { class: item.id === state.source?.id ? "current" : "" },
+    el("ul", {}, ...items.map((item) => el("li", { class: !state.web && item.id === state.source?.id ? "current" : "" },
       el("button", {
         type: "button",
         class: "link",
         title: "Show in Source",
         onclick: () => guarded(() => showInSource(item.id)),
       }, item.name),
+      el("a", {
+        class: "small",
+        href: `view.html?list=${item.id}`,
+        target: "_blank",
+        title: "Open in a new tab, as a list or as cards to print",
+        "aria-label": `View ${item.name} in a new tab`,
+      }, "View"),
       item.kind === "list"
         ? el("button", {
           type: "button",
@@ -112,13 +175,80 @@ function selectSection(title: string, items: ListSummary[]) {
 
 async function showInSource(id: string) {
   state.source = await storage.getList(id);
+  state.web = null;
   state.ticked = new Set();
   renderSelect();
   renderSource();
 }
 
+function searchPictures(site: PictureSearch) {
+  const words = $input("search-words").value.trim();
+  if (!words) {
+    showStatus("Type what you're looking for first", true);
+    $("search-words").focus();
+    return;
+  }
+  if (site.opens === "tab") {
+    window.open(site.address(words), "_blank", "noopener,noreferrer");
+    showStatus(`${site.name} opened in a new tab. Copy a picture there, then select a row and press Ctrl+V.`);
+    return;
+  }
+  guarded(() => showSearchPage(site.name, words, 1));
+}
+
+// Search results go in the Source column as a list of rows, so point and shoot works on them.
+async function showSearchPage(siteName: string, words: string, page: number) {
+  showStatus(`Searching ${siteName}…`);
+  const found = await storage.searchPictures(words, page);
+  state.source = {
+    id: "search",
+    kind: "category",
+    name: `${siteName}: ${words}`,
+    group: "",
+    rows: found.results.map(({ picture }) => ({ picture, video: "", text: "" })),
+  };
+  state.web = { words, page: found.page, hasMore: found.hasMore };
+  state.ticked = new Set();
+  renderSelect();
+  renderSource();
+  showStatus(found.results.length
+    ? `Page ${found.page}. Select a row in your list, then click a picture.`
+    : "No pictures found. Try other words.");
+}
+
+// Search results point at Bing's pictures, so shooting one saves a copy first. The result is
+// updated too, so shooting it again doesn't copy it again.
+async function keepCopy(row: Row) {
+  if (!state.web || !/^https:/.test(row.picture)) return row;
+  showStatus("Saving the picture…");
+  const { picture } = await storage.copySearchPicture(row.picture);
+  row.picture = picture;
+  return { ...row };
+}
+
+// Point and shoot from the Source column.
+async function shoot(row: Row) {
+  const at = state.selected;
+  const copy = await keepCopy(row);
+  applyEdit({ rows: shootRow(state.list.rows, at, copy).rows, selected: state.selected });
+}
+
+function renderPager() {
+  const pager = $("source-pager");
+  pager.hidden = !state.web;
+  if (!state.web) return;
+  const { words, page, hasMore } = state.web;
+  const go = (to: number) => () => guarded(() => showSearchPage("Bing", words, to));
+  pager.replaceChildren(
+    el("button", { type: "button", disabled: page === 1, onclick: go(page - 1) }, "‹ Previous"),
+    el("span", {}, `Page ${page}`),
+    el("button", { type: "button", disabled: !hasMore, onclick: go(page + 1) }, "Next ›"),
+  );
+}
+
 function renderSource() {
   const box = $("source");
+  renderPager();
   $("source-name").textContent = state.source?.name ?? "";
   $("view-rows").setAttribute("aria-pressed", String(state.view === "rows"));
   $("view-grid").setAttribute("aria-pressed", String(state.view === "grid"));
@@ -143,9 +273,19 @@ function renderSource() {
     el("button", {
       type: "button",
       class: "picture-button",
-      title: "Put in the selected row",
-      onclick: () => applyEdit(fillRow(state.list.rows, state.selected, row)),
+      title: "Copy into the selected row",
+      onclick: () => guarded(() => shoot(row)),
     }, picture(row, "source-picture"), el("span", { class: "caption" }, row.text)),
+    // Sits over the picture, so clicking the video plays it and clicking anywhere else copies the row.
+    row.video
+      ? el("span", { class: "play-area" }, el("button", {
+        type: "button",
+        class: "play-button",
+        title: "Play the video",
+        "aria-label": playLabel(row),
+        onclick: () => playVideo(row.video),
+      }, "▶"))
+      : null,
   )));
 }
 
@@ -161,7 +301,36 @@ function applyEdit({ rows, selected }: Edit) {
 function renderRows() {
   $("rows").replaceChildren(...state.list.rows.map((row, index) => {
     const position = `row ${index + 1}`;
-    return el("li", { class: index === state.selected ? "row selected" : "row" },
+    const dropTarget = (event: DragEvent, on: boolean) =>
+      (event.currentTarget as Element).classList.toggle("drop-target", on);
+    return el("li", {
+      class: index === state.selected ? "row selected" : "row",
+      ondragover: (event: DragEvent) => {
+        if (!carriesLink(event)) return;
+        event.preventDefault();
+        dropTarget(event, true);
+      },
+      ondragleave: (event: DragEvent) => dropTarget(event, false),
+      ondrop: (event: DragEvent) => {
+        if (!carriesLink(event)) return;
+        event.preventDefault();
+        dropTarget(event, false);
+        const data = event.dataTransfer as DataTransfer;
+        const file = imageFile(data.files);
+        if (file) {
+          guarded(() => addPictureFile(index, file));
+          return;
+        }
+        const link = droppedLink(data);
+        if (!link) {
+          showStatus("Only https:// pictures and links can be dropped here", true);
+        } else if (looksLikeVideo(link)) {
+          guarded(() => addVideo(index, link));
+        } else {
+          applyEdit(updateRow(state.list.rows, index, { picture: link }));
+        }
+      },
+    },
       el("span", { class: "grip", title: "Drag to move", "aria-hidden": "true" }, "⠿"),
       el("input", {
         type: "radio",
@@ -173,7 +342,7 @@ function renderRows() {
           renderRows();
         },
       }),
-      picture(row, "row-picture"),
+      videoPicture(row, "row-picture"),
       el("input", {
         type: "text",
         class: "row-text",
@@ -183,18 +352,6 @@ function renderRows() {
         "aria-label": `Text for ${position}`,
         oninput: (event: Event) => {
           row.text = valueOf(event);
-          markDirty();
-        },
-      }),
-      el("input", {
-        type: "text",
-        class: "row-label",
-        value: row.label,
-        maxLength: 40,
-        placeholder: "Label",
-        "aria-label": `Label for ${position}, such as a time`,
-        oninput: (event: Event) => {
-          row.label = valueOf(event);
           markDirty();
         },
       }),
@@ -242,7 +399,8 @@ async function saveList() {
     : await storage.updateList(state.list.id, payload);
   setList({ ...saved, rows: [...saved.rows, blankRow()] });
   await refreshSummaries();
-  if (state.source?.id === saved.id) await showInSource(saved.id);
+  // Refresh the Source column if it's showing this list, but leave a web search open.
+  if (!state.web && state.source?.id === saved.id) await showInSource(saved.id);
   showStatus(`Saved "${saved.name}"`);
 }
 
@@ -266,16 +424,34 @@ function setView(view: typeof state.view) {
   renderSource();
 }
 
+$("search-buttons").replaceChildren(...PICTURE_SEARCHES.map((site) => el("button", {
+  type: site.opens === "results" ? "submit" : "button",
+  class: site.opens === "results" ? "primary" : "",
+  title: site.opens === "results" ? `Show ${site.name} pictures in the Source column` : `Open ${site.name} pictures in a new tab`,
+  onclick: (event: Event) => {
+    event.preventDefault();
+    searchPictures(site);
+  },
+}, site.opens === "tab" ? `${site.name} ↗` : site.name)));
+// Enter searches the first site that shows results in the Source column.
+$("picture-search").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const site = PICTURE_SEARCHES.find((item) => item.opens === "results");
+  if (site) searchPictures(site);
+});
+
 $("view-rows").addEventListener("click", () => setView("rows"));
 $("view-grid").addEventListener("click", () => setView("grid"));
 
-$("add-ticked").addEventListener("click", () => {
+$("add-ticked").addEventListener("click", () => guarded(async () => {
   if (!state.source) return;
-  const items = state.source.rows.filter((row, index) => state.ticked.has(index));
-  applyEdit(placeMany(state.list.rows, state.selected, items));
+  const at = state.selected;
+  const ticked = state.source.rows.filter((row, index) => state.ticked.has(index));
+  const items = await Promise.all(ticked.map(keepCopy));
+  applyEdit({ rows: placeMany(state.list.rows, at, items).rows, selected: state.selected });
   state.ticked = new Set();
   renderSource();
-});
+}));
 
 $("cut-row").addEventListener("click", () => {
   const { clipboard, ...edit } = cutRow(state.list.rows, state.selected);
@@ -287,6 +463,40 @@ $("paste-row").addEventListener("click", () => {
   if (!state.clipboard) return;
   // A copy, so pasting twice doesn't leave two rows sharing their text.
   applyEdit(pasteRow(state.list.rows, state.selected, { ...state.clipboard }));
+});
+
+$("picture-link").addEventListener("click", () => {
+  const link = askForLink("picture", state.list.rows[state.selected]?.picture ?? "");
+  if (link === null) return;
+  // A video page isn't a picture, so treat it as the row's video.
+  if (link && looksLikeVideo(link)) {
+    guarded(() => addVideo(state.selected, link));
+    return;
+  }
+  // Changes only the picture. An empty link clears it.
+  applyEdit(updateRow(state.list.rows, state.selected, { picture: link }));
+});
+$("upload-picture").addEventListener("click", () => $input("picture-file").click());
+$("picture-file").addEventListener("change", () => {
+  const input = $input("picture-file");
+  const file = imageFile(input.files ?? []);
+  input.value = "";
+  if (file) guarded(() => addPictureFile(state.selected, file));
+});
+
+// Ctrl+V with a picture on the clipboard, such as a Snipping Tool snip, puts it in the
+// selected row. Pasting text into a text box works as usual.
+document.addEventListener("paste", (event) => {
+  const file = imageFile(event.clipboardData?.files ?? []);
+  if (!file) return;
+  event.preventDefault();
+  guarded(() => addPictureFile(state.selected, file));
+});
+
+$("video-link").addEventListener("click", () => {
+  const link = askForLink("video", state.list.rows[state.selected]?.video ?? "");
+  if (link === null) return;
+  guarded(() => addVideo(state.selected, link));
 });
 
 $("new-list").addEventListener("click", () => {
@@ -307,6 +517,8 @@ $("list-group").addEventListener("input", (event) => {
   markDirty();
 });
 
+setUpPlayer();
+
 window.addEventListener("beforeunload", (event) => {
   if (state.dirty) event.preventDefault();
 });
@@ -314,7 +526,11 @@ window.addEventListener("beforeunload", (event) => {
 Sortable.create($("rows"), {
   handle: ".grip",
   animation: 120,
+  onStart: () => {
+    state.sorting = true;
+  },
   onEnd: ({ oldIndex, newIndex }) => {
+    state.sorting = false;
     if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
     applyEdit(moveRow(state.list.rows, oldIndex, newIndex));
   },

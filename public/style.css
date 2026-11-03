@@ -25,6 +25,8 @@ body {
 h1, h2, h3, p { margin: 0; }
 
 button, input { font: inherit; color: inherit; }
+/* iPhones zoom in on any text box smaller than 16px. */
+input { font-size: 16px; }
 
 button {
   padding: 5px 10px;
@@ -37,7 +39,16 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.danger { color: var(--danger); }
-button.small { padding: 1px 8px; font-size: 13px; }
+button.small, a.small {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: inherit;
+  font-size: 13px;
+  text-decoration: none;
+}
+a.small:hover { border-color: var(--accent); }
 button.link {
   flex: 1;
   min-width: 0;
@@ -107,6 +118,20 @@ input[type="text"] {
 .toggle button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .toggle button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 
+.picture-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.picture-search label { width: 100%; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.picture-search input { flex: 1 1 100%; }
+.search-buttons { display: flex; gap: 6px; }
+
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; color: var(--muted); }
+
 .select-group + .select-group { margin-top: 14px; }
 .select-group h3 {
   font-size: 12px;
@@ -132,10 +157,30 @@ input[type="text"] {
 .source-grid .source-picture { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
 .source-grid .caption { display: block; margin-top: 4px; font-size: 13px; }
 
-.source-rows { display: flex; flex-direction: column; gap: 6px; }
-.source-rows .source-item { display: flex; align-items: center; gap: 8px; }
-.source-rows .picture-button { flex: 1; display: flex; align-items: center; gap: 10px; padding: 4px; text-align: left; }
-.source-rows .source-picture { width: 64px; height: 64px; object-fit: cover; border-radius: 4px; }
+/* Rows: the picture on top with its text underneath, as on the old site. */
+.source-rows { display: flex; flex-direction: column; gap: 8px; }
+.source-rows .source-item { display: flex; align-items: flex-start; gap: 8px; }
+.source-rows .source-item > input { margin-top: 8px; }
+.source-rows .picture-button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px;
+  text-align: left;
+}
+.source-rows .source-picture {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 120px;
+  border-radius: 4px;
+}
+.source-rows .source-picture.empty, .source-rows .source-picture.missing { width: 120px; height: 72px; }
+.source-rows .caption { overflow-wrap: anywhere; }
 
 .list-fields {
   display: grid;
@@ -145,28 +190,115 @@ input[type="text"] {
   border-bottom: 1px solid var(--line);
 }
 .list-fields label { font-size: 13px; color: var(--muted); }
-.list-fields input { color: var(--ink); font-size: 15px; }
+.list-fields input { color: var(--ink); }
 
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+/* The picture on top, with the text underneath, like the Source column. */
 .row {
   display: grid;
-  grid-template-columns: auto auto 48px minmax(0, 1fr) 84px;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "grip radio picture"
+    "grip radio text";
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   padding: 4px 6px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--panel);
 }
 .row.selected { border-color: var(--accent); background: var(--accent-soft); }
-.grip { cursor: grab; color: var(--muted); font-size: 18px; line-height: 1; user-select: none; touch-action: none; }
-.row-picture { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; }
-.row-picture.empty { display: block; border: 1px dashed var(--line); }
+.grip { grid-area: grip; cursor: grab; color: var(--muted); font-size: 18px; line-height: 1; user-select: none; touch-action: none; }
+.row > input[type="radio"] { grid-area: radio; }
+.row > .row-picture, .row > .video-picture { grid-area: picture; justify-self: start; max-width: 100%; }
+.row > .row-text { grid-area: text; }
+.row-picture {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 120px;
+  border-radius: 4px;
+}
+.row-picture.empty { width: 120px; height: 72px; border: 1px dashed var(--line); }
+.row-picture.missing { width: 120px; height: 72px; }
+.row.drop-target { outline: 2px dashed var(--accent); outline-offset: 2px; }
+
+/* A linked picture that didn't load, so broken links are easy to spot. */
+.missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 1px dashed var(--danger);
+  border-radius: 4px;
+  background: #fbeeec;
+  color: var(--danger);
+  font-size: 10px;
+  line-height: 1.1;
+  text-align: center;
+}
+.source-grid .missing { aspect-ratio: 1; width: 100%; font-size: 13px; }
+
+/* A picture that plays its row's video. */
+.video-picture { position: relative; display: block; padding: 0; border: 0; background: none; }
+.video-badge {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+}
+
+/* In Source, the play button sits over the picture; the rest of the row still copies it. */
+.play-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0 0 0 3px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / .65);
+  color: #fff;
+  font-size: 18px;
+}
+.play-button:hover:not(:disabled) { background: var(--accent); }
+.source-grid .play-area {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  right: 5px;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.source-grid .play-button { pointer-events: auto; }
+
+.player {
+  width: min(900px, 92vw);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #111;
+}
+.player::backdrop { background: rgb(0 0 0 / .7); }
+.player-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; }
+.player-head a { color: #fff; }
+.player-body iframe, .player-body video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
 
 @media (max-width: 900px) {
   body { height: auto; }
   .columns { grid-template-columns: minmax(0, 1fr); }
   .column-body { overflow-y: visible; }
-  .row { grid-template-columns: auto auto 48px minmax(0, 1fr); }
-  .row-label { grid-column: 4; }
 }

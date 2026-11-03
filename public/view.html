@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JoeSchedule</title>
+  <link rel="icon" href="samples/star.svg">
+  <link rel="stylesheet" href="view.css">
+</head>
+<body>
+  <header class="view-top">
+    <h1 id="view-name">Loading…</h1>
+    <div class="view-tools">
+      <div class="toggle" role="group" aria-label="Show as">
+        <button id="view-list" type="button" aria-pressed="true">List</button>
+        <button id="view-cards" type="button" aria-pressed="false">Cards</button>
+      </div>
+      <button id="print" type="button" class="primary">Print</button>
+    </div>
+  </header>
+
+  <main id="view-body" class="schedule"></main>
+
+  <dialog id="player" class="player" aria-label="Video">
+    <div class="player-head">
+      <a id="player-open" target="_blank" rel="noopener noreferrer">Open on the video's site</a>
+      <button id="player-close" type="button">Close</button>
+    </div>
+    <div id="player-body" class="player-body"></div>
+  </dialog>
+
+  <script type="module" src="build/view.js"></script>
+</body>
+</html>

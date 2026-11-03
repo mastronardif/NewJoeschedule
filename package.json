@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.ts",
-    "build": "esbuild client/app.ts --bundle --format=esm --sourcemap --outfile=public/build/app.js --log-level=warning",
+    "build": "esbuild client/app.ts client/view.ts --bundle --format=esm --sourcemap --outdir=public/build --log-level=warning",
     "typecheck": "tsc",
     "test": "npm run typecheck && npm run build && node --test \"test/*.test.ts\"",
     "make-samples": "node scripts/make-samples.ts"
