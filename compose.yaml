@@ -1,0 +1,54 @@
+# Development stack, run on the HP. scripts/sync.sh copies the project there.
+name: joeschedule
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: joeschedule-dev:26
+    init: true
+    command: sh -c "npm ci && exec node --watch src/server.js"
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DB_HOST: db
+      DB_NAME: joeschedule
+      DB_USER: joeschedule
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      # Only reachable from the HP itself. The app has no login yet, so the PC
+      # gets to it through an SSH tunnel: scripts/sync.sh tunnel
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - .:/workspace
+      # Linux packages stay in the container instead of the project folder.
+      - node_modules:/workspace/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: 1
+
+  # Development data only. No published port: only the app can reach it.
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: joeschedule
+      POSTGRES_USER: joeschedule
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U joeschedule -d joeschedule"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+    cpus: 0.5
+
+volumes:
+  node_modules:
+  db-data:

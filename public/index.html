@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JoeSchedule</title>
+  <link rel="icon" href="samples/star.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>JoeSchedule</h1>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </header>
+
+  <main class="columns">
+    <section class="column" aria-labelledby="select-title">
+      <div class="column-head">
+        <h2 id="select-title">Select</h2>
+        <button id="new-list" type="button" class="primary">New list</button>
+      </div>
+      <nav id="select" class="column-body"></nav>
+    </section>
+
+    <section class="column" aria-labelledby="source-title">
+      <div class="column-head">
+        <h2 id="source-title">Source</h2>
+        <div class="tools">
+          <div class="toggle" role="group" aria-label="Show as">
+            <button id="view-rows" type="button" aria-pressed="false">Rows</button>
+            <button id="view-grid" type="button" aria-pressed="true">Grid</button>
+          </div>
+          <button id="add-ticked" type="button" title="Add the ticked pictures to the list" disabled>Add ticked →</button>
+        </div>
+      </div>
+      <div class="column-body">
+        <h3 id="source-name" class="source-name"></h3>
+        <div id="source"></div>
+      </div>
+    </section>
+
+    <section class="column" aria-labelledby="list-title">
+      <div class="column-head">
+        <h2 id="list-title">List</h2>
+        <div class="tools">
+          <button id="cut-row" type="button" title="Take out the selected row">Cut</button>
+          <button id="insert-row" type="button" title="Add a blank row above the selected row">Insert</button>
+          <button id="paste-row" type="button" title="Put the cut row at the selected row" disabled>Paste</button>
+          <button id="delete-list" type="button" class="danger">Delete</button>
+          <button id="save-list" type="button" class="primary">Save</button>
+        </div>
+      </div>
+      <div class="list-fields">
+        <label>Name <input id="list-name" type="text" maxlength="200" autocomplete="off"></label>
+        <label>Group <input id="list-group" type="text" maxlength="200" list="groups" autocomplete="off"></label>
+        <datalist id="groups"></datalist>
+      </div>
+      <div class="column-body">
+        <ol id="rows" class="rows"></ol>
+      </div>
+    </section>
+  </main>
+
+  <script src="vendor/Sortable.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

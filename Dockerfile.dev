@@ -1,0 +1,14 @@
+# Development environment for JoeSchedule. The code is not copied into the
+# image: compose.yaml mounts the project folder at /workspace.
+FROM node:26.13.0-trixie-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git procps \
+    && rm -rf /var/lib/apt/lists/*
+
+# Created here so the named volume mounted on it is writable by the node user.
+RUN mkdir -p /workspace/node_modules \
+    && chown -R node:node /workspace
+
+USER node
+WORKDIR /workspace
