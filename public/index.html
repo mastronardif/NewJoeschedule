@@ -30,7 +30,10 @@
 
     <section class="column" aria-labelledby="source-title">
       <div class="column-head">
-        <h2 id="source-title">Source</h2>
+        <div class="column-title">
+          <h2 id="source-title">Source</h2>
+          <button id="ai-open" type="button" class="ai-button" title="Ask the AI to make a list">AI</button>
+        </div>
         <div id="source-tools" class="tools">
           <div class="toggle" role="group" aria-label="Show as">
             <button id="view-rows" type="button" aria-pressed="true">Rows</button>
@@ -78,6 +81,36 @@
       <button id="player-close" type="button">Close</button>
     </div>
     <div id="player-body" class="player-body"></div>
+  </dialog>
+
+  <dialog id="ai" class="ai-dialog" aria-labelledby="ai-title">
+    <form id="ai-form" method="dialog">
+      <h2 id="ai-title">Ask AI for a list</h2>
+      <label for="ai-ask">What list would you like?</label>
+      <textarea id="ai-ask" rows="4" maxlength="300" required
+        placeholder="Give me a 3 row list of a boy planting a flower"></textarea>
+      <p class="ai-note">The rows show in Source with a picture for each. Click them into your list.
+        For now the answer is a practice one, not a real AI.</p>
+      <p id="ai-message" class="ai-message" role="status" aria-live="polite"></p>
+      <div class="ai-buttons">
+        <button id="ai-cancel" type="button">Cancel</button>
+        <button id="ai-send" type="submit" class="primary">Ask</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="picker" class="picker" aria-labelledby="picker-title">
+    <div class="picker-head">
+      <h2 id="picker-title">Pick a picture</h2>
+      <button id="picker-close" type="button">Cancel</button>
+    </div>
+    <form id="picker-form" class="picker-search">
+      <input id="picker-words" type="search" aria-label="Search words" autocomplete="off">
+      <button type="submit" class="primary">Search</button>
+    </form>
+    <p id="picker-message" class="picker-message" role="status" aria-live="polite"></p>
+    <div id="picker-grid" class="picker-grid"></div>
+    <div id="picker-pager" class="pager"></div>
   </dialog>
 
   <script type="module" src="build/app.js"></script>

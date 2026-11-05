@@ -2,6 +2,8 @@ import express from "express";
 import type { ErrorRequestHandler } from "express";
 import { isPictureLink, MAX_PICTURE_BYTES, WEB_LINK } from "../shared/links.ts";
 import type { ListInput, Row } from "../shared/types.ts";
+import { AiAnswerError, askAi, buildPrompt, MAX_ASK, parseAiList } from "./ask-ai.ts";
+import type { AiList } from "./ask-ai.ts";
 import { pictureType } from "./pictures.ts";
 import { CategoryReadOnlyError } from "./store.ts";
 import type { Store } from "./store.ts";
@@ -66,11 +68,13 @@ const handleErrors: ErrorRequestHandler = (err, req, res, next) => {
   }
 };
 
-// The parts that reach other sites, swappable so the tests don't depend on YouTube or Bing.
-const SERVICES = { videoInfo, searchPictures, fetchThumbnail };
+// The parts that reach other sites, swappable so the tests don't depend on YouTube, Bing or the AI.
+const SERVICES = { videoInfo, searchPictures, fetchThumbnail, askAi };
 
 export function createApp(store: Store, services: Partial<typeof SERVICES> = {}) {
-  const { videoInfo: getVideoInfo, searchPictures: search, fetchThumbnail: download } = { ...SERVICES, ...services };
+  const {
+    videoInfo: getVideoInfo, searchPictures: search, fetchThumbnail: download, askAi: ask,
+  } = { ...SERVICES, ...services };
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "1mb" }));
@@ -155,6 +159,44 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
     const type = pictureType(data);
     if (!type) throw new BadRequest("That search result isn't a picture");
     res.status(201).json({ picture: `pictures/${await store.savePicture(data, type)}` });
+  });
+
+  // The AI button. The AI writes each row's text and picture search words, and each row gets
+  // the first Bing picture for its words. The rows go in the Source column, like a search.
+  app.post("/api/ask-ai", async (req, res) => {
+    const task = cleanString(req.body?.ask, "ask", MAX_ASK);
+    if (!task) throw new BadRequest("Type the list you'd like first");
+    let list: AiList | null = null;
+    // An answer that isn't a usable list is asked for once more.
+    for (let tries = 0; tries < 2 && !list; tries++) {
+      try {
+        list = parseAiList(await ask(buildPrompt(task), task));
+      } catch (err) {
+        if (!(err instanceof AiAnswerError)) {
+          console.error("Asking the AI failed:", err);
+          res.status(502).json({ error: "AI isn't available right now. Try again later." });
+          return;
+        }
+        console.warn("The AI's answer couldn't be used:", err.message);
+      }
+    }
+    if (!list) {
+      res.status(502).json({ error: "Couldn't make a list from that. Try saying it another way." });
+      return;
+    }
+    // A row whose picture search fails keeps its text, and the user can find a picture by hand.
+    // Each row's search words come back too, so the page can offer other pictures for them.
+    const found = await Promise.all(list.rows.map(({ search: words }) => search(words, 1).catch(() => null)));
+    // Each row takes the first picture an earlier row hasn't, since steps often search alike
+    // words and Bing's safe search only uses the first word.
+    const used = new Set<string>();
+    const rows: (Row & { search: string })[] = list.rows.map(({ text, search: words }, index) => {
+      const pictures = found[index]?.results.map((result) => result.picture) ?? [];
+      const picture = pictures.find((link) => !used.has(link)) ?? pictures[0] ?? "";
+      used.add(picture);
+      return { picture, video: "", text, search: words };
+    });
+    res.json({ name: list.name, rows });
   });
 
   // A saved picture never changes, so browsers can keep it for good.

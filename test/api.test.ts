@@ -20,6 +20,7 @@ const PNG = Buffer.from(
 let pool: Pool;
 let server: Server;
 let base: string;
+const aiPrompts: string[] = [];
 
 async function call(method: string, path: string, body?: unknown) {
   const response = await fetch(base + path, {
@@ -49,12 +50,23 @@ before(async () => {
   await new Promise<void>((resolve) => {
     const fakeSearch = async (words: string, page: number) => {
       if (words === "broken") throw new Error("Bing is down");
+      if (words === "alike") return { results: ["a", "b"].map((id) => ({ picture: `https://tse1.mm.bing.net/th?id=${id}` })), hasMore: false };
       return { results: [{ picture: `https://tse1.mm.bing.net/th?id=${words}${page}` }], hasMore: page < 2 };
     };
     const fakeThumbnail = async () => PNG;
     const fakeVideoInfo = async (link: string) =>
       link.includes("youtube.com") ? { title: "A video", picture: "https://i.ytimg.com/vi/x/hqdefault.jpg" } : null;
-    server = createApp(store, { videoInfo: fakeVideoInfo, searchPictures: fakeSearch, fetchThumbnail: fakeThumbnail }).listen(0, "127.0.0.1", () => resolve());
+    // "broken" fails, "nonsense" never answers with a list, and anything else gets two rows.
+    const fakeAskAi = async (prompt: string, task: string) => {
+      if (task === "broken") throw new Error("The gateway is down");
+      aiPrompts.push(prompt);
+      if (task === "nonsense") return "I can't make a list from that.";
+      if (task === "alike") return JSON.stringify({ name: "Alike", rows: ["1", "2", "3"].map((text) => ({ text, search: "alike" })) });
+      return JSON.stringify({ name: "Planting", rows: [{ text: "Dig a hole", search: "dig" }, { text: "Water it", search: "broken" }] });
+    };
+    server = createApp(store, {
+      videoInfo: fakeVideoInfo, searchPictures: fakeSearch, fetchThumbnail: fakeThumbnail, askAi: fakeAskAi,
+    }).listen(0, "127.0.0.1", () => resolve());
   });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 });
@@ -261,6 +273,42 @@ test("picture search returns rows and pages, and reports when Bing fails", async
   assert.equal((await call("GET", "api/picture-search?q=dogs&page=0")).status, 400);
   assert.equal((await call("GET", "api/picture-search?q=dogs&page=x")).status, 400);
   assert.equal((await call("GET", "api/picture-search?q=broken")).status, 502);
+});
+
+test("the AI's rows come back with the first picture for each step", async () => {
+  const made = await call("POST", "api/ask-ai", { ask: " a 2 row list of planting " });
+  assert.equal(made.status, 200);
+  assert.deepEqual(made.body, {
+    name: "Planting",
+    rows: [
+      { picture: "https://tse1.mm.bing.net/th?id=dig1", video: "", text: "Dig a hole", search: "dig" },
+      // Its picture search failed, so it keeps its text with no picture.
+      { picture: "", video: "", text: "Water it", search: "broken" },
+    ],
+  });
+  assert.match(aiPrompts.at(-1) ?? "", /request: a 2 row list of planting$/m);
+});
+
+test("AI rows that search alike words get different pictures while there are enough", async () => {
+  const { body } = await call("POST", "api/ask-ai", { ask: "alike" });
+  assert.deepEqual(body.rows.map((row: { picture: string }) => row.picture.split("id=")[1]), ["a", "b", "a"]);
+});
+
+test("the AI route refuses bad asks and reports when the AI fails", async () => {
+  assert.equal((await call("POST", "api/ask-ai", { ask: "  " })).status, 400);
+  assert.equal((await call("POST", "api/ask-ai", {})).status, 400);
+  assert.equal((await call("POST", "api/ask-ai", { ask: "x".repeat(301) })).status, 400);
+  assert.equal((await call("POST", "api/ask-ai", { ask: 5 })).status, 400);
+
+  const down = await call("POST", "api/ask-ai", { ask: "broken" });
+  assert.equal(down.status, 502);
+  assert.match(down.body.error, /isn't available/);
+
+  const before = aiPrompts.length;
+  const nonsense = await call("POST", "api/ask-ai", { ask: "nonsense" });
+  assert.equal(nonsense.status, 502);
+  assert.match(nonsense.body.error, /Couldn't make a list/);
+  assert.equal(aiPrompts.length - before, 2, "asked once more before giving up");
 });
 
 test("a search picture is copied only from Bing's picture servers", async () => {

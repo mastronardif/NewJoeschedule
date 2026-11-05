@@ -1,6 +1,6 @@
 // All saving and loading goes through here. Paths are relative because Nginx
 // serves the app under a path prefix on the HP.
-import type { List, ListInput, ListSummary, VideoInfo } from "../shared/types.ts";
+import type { List, ListInput, ListSummary, Row, VideoInfo } from "../shared/types.ts";
 
 // The body is sent as JSON, except a picture (a Blob), which is sent as it is.
 async function request<T>(path: string, method = "GET", body?: object): Promise<T> {
@@ -30,4 +30,7 @@ export const searchPictures = (words: string, page: number) =>
 // Saves a copy of a search result's picture and returns the address a row points at.
 export const copySearchPicture = (link: string) =>
   request<{ picture: string }>("api/pictures/from-search", "POST", { link });
+// The AI button's rows, each with the first Bing picture for its step and the words it searched.
+export const askAi = (ask: string) =>
+  request<{ name: string; rows: (Row & { search: string })[] }>("api/ask-ai", "POST", { ask });
 export const videoInfo = (link: string) => request<VideoInfo>(`api/video-info?link=${encodeURIComponent(link)}`);

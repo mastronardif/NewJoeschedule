@@ -181,6 +181,38 @@ input[type="text"] {
 }
 .source-rows .source-picture.empty, .source-rows .source-picture.missing { width: 120px; height: 72px; }
 .source-rows .caption { overflow-wrap: anywhere; }
+.source-rows .pick-picture { flex: none; margin-top: 4px; }
+.source-grid .pick-picture { position: absolute; top: 6px; right: 6px; z-index: 1; }
+
+.picker {
+  width: min(760px, 94vw);
+  max-height: 90vh;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--ink);
+}
+.picker::backdrop { background: rgb(0 0 0 / .45); }
+.picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.picker-head h2 { font-size: 18px; color: var(--accent); overflow-wrap: anywhere; }
+.picker-search { display: flex; gap: 6px; margin-top: 10px; }
+.picker-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.picker-message { min-height: 1.4em; margin: 6px 0; color: var(--muted); }
+.picker-message.error { color: var(--danger); font-weight: 600; }
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+}
+.picker-grid button { padding: 3px; }
+.picker-grid button[aria-current="true"] { border: 2px solid var(--accent); }
+.picker-grid img, .picker-grid .missing { display: flex; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
 
 .list-fields {
   display: grid;
@@ -296,6 +328,41 @@ input[type="text"] {
 .player-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; }
 .player-head a { color: #fff; }
 .player-body iframe, .player-body video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+
+.column-title { display: flex; align-items: center; gap: 8px; }
+.ai-button {
+  padding: 1px 9px;
+  border-color: var(--accent);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ai-button:hover { background: var(--accent-soft); }
+
+.ai-dialog {
+  width: min(460px, 92vw);
+  padding: 18px 20px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--ink);
+}
+.ai-dialog::backdrop { background: rgb(0 0 0 / .45); }
+.ai-dialog h2 { margin-bottom: 10px; font-size: 18px; color: var(--accent); }
+.ai-dialog label { display: block; margin-bottom: 4px; }
+.ai-dialog textarea {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+.ai-note { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.ai-message { min-height: 1.4em; margin-top: 8px; color: var(--muted); }
+.ai-message.error { color: var(--danger); font-weight: 600; }
+.ai-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
 @media (max-width: 900px) {
   body { height: auto; }

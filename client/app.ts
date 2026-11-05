@@ -216,10 +216,97 @@ async function showSearchPage(siteName: string, words: string, page: number) {
     : "No pictures found. Try other words.");
 }
 
-// Search results point at Bing's pictures, so shooting one saves a copy first. The result is
-// updated too, so shooting it again doesn't copy it again.
+// The AI's answer shows in the Source column under this id, like a search.
+const AI_SOURCE = "ai";
+
+// Each AI row's picture search words, which the picker starts from.
+const aiPictures = new WeakMap<Row, string>();
+
+async function askAi(ask: string) {
+  const answer = await storage.askAi(ask);
+  const rows = answer.rows.map(({ search, ...row }) => {
+    aiPictures.set(row, search);
+    return row;
+  });
+  state.source = { id: AI_SOURCE, kind: "category", name: `AI: ${answer.name}`, group: "", rows };
+  state.web = null;
+  state.ticked = new Set();
+  renderSelect();
+  renderSource();
+  showStatus("Select a row in your list, then click an AI row. Or tick them and use Add ticked →.");
+}
+
+// The picture picker: Bing's pictures for an AI row's words, in a popup. Clicking one puts it in
+// that Source row and keeps the row's text. The words can be changed to search again.
+const picker = { row: null as Row | null, words: "", page: 1, asked: 0 };
+const pickerDialog = $("picker") as HTMLDialogElement;
+
+function pickerMessage(text: string, isError = false) {
+  $("picker-message").textContent = text;
+  $("picker-message").classList.toggle("error", isError);
+}
+
+function openPicker(row: Row) {
+  picker.row = row;
+  $("picker-title").textContent = `Pick a picture for "${row.text}"`;
+  $input("picker-words").value = aiPictures.get(row) ?? row.text;
+  $("picker-grid").replaceChildren();
+  pickerDialog.showModal();
+  guarded(() => showPickerPage($input("picker-words").value.trim(), 1));
+}
+
+async function showPickerPage(words: string, page: number) {
+  if (!words) {
+    pickerMessage("Type what you're looking for first", true);
+    return;
+  }
+  // Only the latest search is shown, if an earlier one answers late.
+  const asked = ++picker.asked;
+  pickerMessage("Searching Bing…");
+  try {
+    const found = await storage.searchPictures(words, page);
+    if (asked !== picker.asked) return;
+    Object.assign(picker, { words, page: found.page });
+    renderPicker(found.results.map((result) => result.picture), found.hasMore);
+    pickerMessage(found.results.length ? `Page ${found.page}. Click a picture to use it.` : "No pictures found. Try other words.");
+  } catch (err) {
+    if (asked === picker.asked) pickerMessage((err as Error).message, true);
+  }
+}
+
+function renderPicker(pictures: string[], hasMore: boolean) {
+  const current = picker.row?.picture;
+  $("picker-grid").replaceChildren(...pictures.map((link, index) => el("button", {
+    type: "button",
+    title: "Use this picture",
+    "aria-label": `Use picture ${index + 1}`,
+    "aria-current": String(link === current),
+    onclick: () => usePickedPicture(link),
+  }, picture({ picture: link, video: "", text: "" }, "picker-picture"))));
+  const go = (to: number) => () => guarded(() => showPickerPage(picker.words, to));
+  $("picker-pager").replaceChildren(
+    el("button", { type: "button", disabled: picker.page === 1, onclick: go(picker.page - 1) }, "‹ Previous"),
+    el("span", {}, `Page ${picker.page}`),
+    el("button", { type: "button", disabled: !hasMore, onclick: go(picker.page + 1) }, "Next ›"),
+  );
+}
+
+function usePickedPicture(link: string) {
+  const row = picker.row;
+  pickerDialog.close();
+  if (!row) return;
+  row.picture = link;
+  // Next time the picker opens on the words that found this picture.
+  aiPictures.set(row, picker.words);
+  renderSource();
+  showStatus("Picture changed. Select a row in your list, then click the AI row.");
+}
+
+// Search and AI results point at Bing's pictures, so shooting one saves a copy first. The result
+// is updated too, so shooting it again doesn't copy it again.
 async function keepCopy(row: Row) {
-  if (!state.web || !/^https:/.test(row.picture)) return row;
+  const fromBing = state.web !== null || state.source?.id === AI_SOURCE;
+  if (!fromBing || !/^https:/.test(row.picture)) return row;
   showStatus("Saving the picture…");
   const { picture } = await storage.copySearchPicture(row.picture);
   row.picture = picture;
@@ -276,6 +363,15 @@ function renderSource() {
       title: "Copy into the selected row",
       onclick: () => guarded(() => shoot(row)),
     }, picture(row, "source-picture"), el("span", { class: "caption" }, row.text)),
+    aiPictures.has(row)
+      ? el("button", {
+        type: "button",
+        class: "small pick-picture",
+        title: "Choose a different picture for this step",
+        "aria-label": `Pick a picture for ${row.text}`,
+        onclick: () => openPicker(row),
+      }, "Pick picture…")
+      : null,
     // Sits over the picture, so clicking the video plays it and clicking anywhere else copies the row.
     row.video
       ? el("span", { class: "play-area" }, el("button", {
@@ -438,6 +534,44 @@ $("picture-search").addEventListener("submit", (event) => {
   event.preventDefault();
   const site = PICTURE_SEARCHES.find((item) => item.opens === "results");
   if (site) searchPictures(site);
+});
+
+// The AI form stays open while it thinks, and shows any problem itself.
+const aiDialog = $("ai") as HTMLDialogElement;
+const aiMessage = (text: string, isError = false) => {
+  $("ai-message").textContent = text;
+  $("ai-message").classList.toggle("error", isError);
+};
+$("ai-open").addEventListener("click", () => {
+  aiMessage("");
+  aiDialog.showModal();
+  $("ai-ask").focus();
+});
+$("ai-cancel").addEventListener("click", () => aiDialog.close());
+$("ai-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const ask = ($("ai-ask") as HTMLTextAreaElement).value.trim();
+  if (!ask) return;
+  $button("ai-send").disabled = true;
+  aiMessage("Thinking… and finding pictures");
+  try {
+    await askAi(ask);
+    aiDialog.close();
+  } catch (err) {
+    aiMessage((err as Error).message, true);
+  } finally {
+    $button("ai-send").disabled = false;
+  }
+});
+
+$("picker-close").addEventListener("click", () => pickerDialog.close());
+$("picker-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  guarded(() => showPickerPage($input("picker-words").value.trim(), 1));
+});
+// Clicking outside the popup closes it, as on the view page.
+pickerDialog.addEventListener("click", (event) => {
+  if (event.target === pickerDialog) pickerDialog.close();
 });
 
 $("view-rows").addEventListener("click", () => setView("rows"));

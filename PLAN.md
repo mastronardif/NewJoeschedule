@@ -85,6 +85,42 @@ printing, paid subscriptions, email, Golf and Minds.
 
 Saving to iPhone, sending texts from the app, and a Claude connector for agents.
 
+**AI button (page done 2026-11-04, with a practice answer).** An [AI] button next to the Source
+heading opens a form for an ask such as "a 3 row list of a boy planting a flower". The answer shows
+as Source rows for point and shoot, like picture search.
+
+- **Built:** the button, the form and `POST /api/ask-ai`, using `prompts/make-list.txt` and
+  `src/ask-ai.ts`. `mockAskAi` makes up the answer and knows planting. Replacing `askAi` with the
+  gateway call is the only change needed.
+- **Bing problem (2026-11-04):** with safe search (`adlt=strict`, or its cookie), Bing uses only
+  the first word of a search, so "red bus" finds red things. This also affects the Pictures search.
+  For now the search words put the most important word first. The real fix is a picture search
+  with an official API, such as Pixabay or Brave, as already planned.
+
+Still to do:
+
+- The server fills `{task}` in JoeSchedule's own prompt file, kept in this repo, and gets back JSON
+  with a list name and, for each row, its text and picture search words. It checks the answer
+  against `shared/types.ts`, asks once more if it doesn't match, then fills each picture from the
+  first Bing result.
+- JoeSchedule doesn't call Claude itself. It calls an AI gateway with
+  `POST http://ask-ai:8000/ask {prompt, caller: "joeschedule", mode}` over a private Docker network.
+  Nginx doesn't route to the gateway, and a shared key in both `.env` files goes in a header.
+- The gateway is built around the owner's `ask_claude.py` from Case Management
+  (`CaseMangement\WebAppMulti\Database\Scripts`), which stays the one copy and will grow.
+  - **`agent` mode, first:** runs `claude -p` on the subscription, with the login token
+    `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`.
+  - **`quick` mode, later:** calls the Anthropic API with a key. It's for a faster button and is
+    required before paying users, because the subscription is for the owner's own use.
+  - **Kept in the gateway:** the usage log (with `caller`), a queue of one or two asks at a time,
+    cost caps per caller, model choice and a 2-minute timeout.
+  - **No tools:** the gateway forces no tools on web asks. `ask_claude.py` needs a real tools-off
+    option for this, because `--allowed-tools ""` still leaves the read-only tools on.
+- Where the gateway lives isn't decided. It could be a container in Case Management's compose file
+  once that's deployed to the HP, or later its own AI gateway container in OpenHost for every app.
+- If the gateway is down, JoeSchedule shows "AI isn't available right now" and everything else
+  still works.
+
 The owner plans to replace the paid Pair CGI site with this app; it once had paying users at
 $20 a year. Printers are still unreliable and iPhones are everywhere, so sending a list to a phone
 matters most, possibly with a companion iPhone app that uses this app's API.
@@ -98,6 +134,11 @@ matters most, possibly with a companion iPhone app that uses this app's API.
 3. Laptop features: web search, uploads, short links, agent keys, drafts and history.
 
 ## Open items
+
+- Tidy-up, later: `src/app.ts` holds every route. Split it into Express routers by area
+  (`src/routes/lists.ts`, `pictures.ts`, `ai.ts`), with `store.ts` as the data layer, a light MVC.
+  Also move the AI popup and picture picker out of `client/app.ts` into `client/ai.ts`. These are
+  straight moves with no change in behavior.
 
 - Laptop: the app has no login, and anyone on the home Wi-Fi can reach Nginx. Use sample data only
   there until login is built.
