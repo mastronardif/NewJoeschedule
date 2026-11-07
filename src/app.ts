@@ -2,13 +2,14 @@ import express from "express";
 import type { ErrorRequestHandler } from "express";
 import { isPictureLink, MAX_PICTURE_BYTES, WEB_LINK } from "../shared/links.ts";
 import type { ListInput, Row } from "../shared/types.ts";
-import { AiAnswerError, askAi, buildPrompt, MAX_ASK, parseAiList } from "./ask-ai.ts";
+import { AiAnswerError, AiUnavailableError, askAi, buildPrompt, MAX_ASK, parseAiList, usingRealAi } from "./ask-ai.ts";
 import type { AiList } from "./ask-ai.ts";
 import { pictureType } from "./pictures.ts";
 import { CategoryReadOnlyError } from "./store.ts";
 import type { Store } from "./store.ts";
 import { fetchThumbnail, isBingThumbnail, searchPictures } from "./picture-search.ts";
 import { videoInfo } from "./video-info.ts";
+import { searchVideos } from "./video-search.ts";
 
 const MAX_ROWS = 500;
 const MAX_NAME = 200;
@@ -69,11 +70,11 @@ const handleErrors: ErrorRequestHandler = (err, req, res, next) => {
 };
 
 // The parts that reach other sites, swappable so the tests don't depend on YouTube, Bing or the AI.
-const SERVICES = { videoInfo, searchPictures, fetchThumbnail, askAi };
+const SERVICES = { videoInfo, searchPictures, searchVideos, fetchThumbnail, askAi, realAi: usingRealAi };
 
 export function createApp(store: Store, services: Partial<typeof SERVICES> = {}) {
   const {
-    videoInfo: getVideoInfo, searchPictures: search, fetchThumbnail: download, askAi: ask,
+    videoInfo: getVideoInfo, searchPictures: search, searchVideos: findVideos, fetchThumbnail: download, askAi: ask, realAi,
   } = { ...SERVICES, ...services };
   const app = express();
   app.disable("x-powered-by");
@@ -144,6 +145,18 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
     }
   });
 
+  // YouTube video search, shown as rows in the Source column with each video's picture and title.
+  app.get("/api/video-search", async (req, res) => {
+    const words = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (!words || words.length > 100) throw new BadRequest("Type what you're looking for, up to 100 characters");
+    try {
+      res.json({ page: 1, ...(await findVideos(words)) });
+    } catch (err) {
+      console.error("Video search failed:", err);
+      res.status(502).json({ error: "YouTube's search isn't answering right now. Try again later." });
+    }
+  });
+
   // Saves a copy of a search result's picture, so a list doesn't depend on Bing keeping it.
   app.post("/api/pictures/from-search", async (req, res) => {
     const link = typeof req.body?.link === "string" ? req.body.link : "";
@@ -161,6 +174,11 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
     res.status(201).json({ picture: `pictures/${await store.savePicture(data, type)}` });
   });
 
+  // Whether the AI button gets real answers, so its form can say so.
+  app.get("/api/ask-ai", (req, res) => {
+    res.json({ real: realAi });
+  });
+
   // The AI button. The AI writes each row's text and picture search words, and each row gets
   // the first Bing picture for its words. The rows go in the Source column, like a search.
   app.post("/api/ask-ai", async (req, res) => {
@@ -174,7 +192,8 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
       } catch (err) {
         if (!(err instanceof AiAnswerError)) {
           console.error("Asking the AI failed:", err);
-          res.status(502).json({ error: "AI isn't available right now. Try again later." });
+          const error = err instanceof AiUnavailableError ? err.message : "AI isn't available right now. Try again later.";
+          res.status(502).json({ error });
           return;
         }
         console.warn("The AI's answer couldn't be used:", err.message);

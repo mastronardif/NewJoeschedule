@@ -1,6 +1,6 @@
 // The AI button: turns a request such as "a 3 row list of a boy planting a flower" into rows.
-// For now the answer is made up here. Later the prompt goes to the AI gateway (see PLAN.md),
-// which answers with text in the same JSON form, so only askAi changes.
+// The prompt goes to the AI gateway when AI_GATEWAY_URL is set (see PLAN.md). Otherwise the
+// answer is made up here, in the same JSON form, so the button works without the gateway.
 import { readFileSync } from "node:fs";
 
 export const MAX_ASK = 300;
@@ -144,5 +144,43 @@ export async function mockAskAi(task: string, waitMs = 800): Promise<string> {
 
 export type AskAi = (prompt: string, task: string) => Promise<string>;
 
-// The prompt is built now so the real call can send it as it is. The mock only needs the task.
-export const askAi: AskAi = (prompt, task) => mockAskAi(task);
+// The gateway couldn't answer. The message is shown to the user as it is.
+export class AiUnavailableError extends Error {}
+
+const UNAVAILABLE = "AI isn't available right now. Try again later.";
+
+// The real AI: the AI gateway (C:\FxM\Dev\AiGateway), which runs claude -p with no tools.
+// It answers {result, session_id, cost_usd}, and result is Claude's text.
+export function gatewayAskAi(baseUrl: string, key: string, send: typeof fetch = fetch): AskAi {
+  return async (prompt) => {
+    let response: Response;
+    try {
+      response = await send(`${baseUrl.replace(/\/+$/, "")}/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Gateway-Key": key },
+        body: JSON.stringify({ prompt, caller: "joeschedule", mode: "agent" }),
+        // The gateway gives up on claude -p after 2 minutes, and may queue the ask first.
+        signal: AbortSignal.timeout(150_000),
+      });
+    } catch (err) {
+      console.error("The AI gateway didn't answer:", err);
+      throw new AiUnavailableError(UNAVAILABLE);
+    }
+    if (response.status === 429) throw new AiUnavailableError("The AI has reached today's limit. Try again tomorrow.");
+    if (!response.ok) {
+      console.error(`The AI gateway answered ${response.status}:`, await response.text().catch(() => ""));
+      throw new AiUnavailableError(UNAVAILABLE);
+    }
+    const data = (await response.json().catch(() => null)) as { result?: unknown; cost_usd?: unknown } | null;
+    if (typeof data?.result !== "string") throw new AiAnswerError("The gateway's answer had no result");
+    console.log(`AI ask cost $${Number(data.cost_usd ?? 0).toFixed(4)}`);
+    return data.result;
+  };
+}
+
+// The real AI when the gateway is set up in .env, and the practice answer otherwise.
+const { AI_GATEWAY_URL, AI_GATEWAY_KEY } = process.env;
+export const usingRealAi = Boolean(AI_GATEWAY_URL);
+export const askAi: AskAi = AI_GATEWAY_URL
+  ? gatewayAskAi(AI_GATEWAY_URL, AI_GATEWAY_KEY ?? "")
+  : (prompt, task) => mockAskAi(task);

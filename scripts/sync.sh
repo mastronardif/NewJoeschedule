@@ -46,6 +46,8 @@ case "${1:-}" in
           umask 077
           echo \"POSTGRES_PASSWORD=\$(openssl rand -hex 24)\" > .env
         fi
+        # Shared with the AI gateway, which may not be running yet.
+        docker network inspect ai-gateway >/dev/null 2>&1 || docker network create ai-gateway
         docker compose up -d --build
         # npm ci only runs when the app starts, so pick up any package changes.
         docker compose restart app"

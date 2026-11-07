@@ -3,7 +3,7 @@ import { looksLikeVideo, MAX_PICTURE_BYTES, WEB_LINK } from "../shared/links.ts"
 import type { List, ListSummary, Row } from "../shared/types.ts";
 import { el, picture } from "./dom.ts";
 import { PICTURE_SEARCHES } from "./picture-search.ts";
-import type { PictureSearch } from "./picture-search.ts";
+import type { PictureSearch, ResultsSearch } from "./picture-search.ts";
 import { playLabel, playVideo, setUpPlayer, videoPicture } from "./player.ts";
 import * as storage from "./storage.ts";
 import {
@@ -23,7 +23,7 @@ const state = {
   source: null as List | null,
   // A web picture search shown in the Source column instead of a list.
   // The Bing search shown in the Source column, if any. Its results are in source.rows.
-  web: null as { words: string; page: number; hasMore: boolean } | null,
+  web: null as { site: ResultsSearch; words: string; page: number; hasMore: boolean } | null,
   ticked: new Set<number>(),
   view: "rows" as "grid" | "rows",
   list: newList(),
@@ -193,27 +193,31 @@ function searchPictures(site: PictureSearch) {
     showStatus(`${site.name} opened in a new tab. Copy a picture there, then select a row and press Ctrl+V.`);
     return;
   }
-  guarded(() => showSearchPage(site.name, words, 1));
+  guarded(() => showSearchPage(site, words, 1));
 }
 
 // Search results go in the Source column as a list of rows, so point and shoot works on them.
-async function showSearchPage(siteName: string, words: string, page: number) {
-  showStatus(`Searching ${siteName}…`);
-  const found = await storage.searchPictures(words, page);
+async function showSearchPage(site: ResultsSearch, words: string, page: number) {
+  showStatus(`Searching ${site.name}…`);
+  const videos = site.finds === "videos";
+  const found = videos
+    ? await storage.searchVideos(words)
+    : await storage.searchPictures(words, page);
   state.source = {
     id: "search",
     kind: "category",
-    name: `${siteName}: ${words}`,
+    name: `${site.name}: ${words}`,
     group: "",
-    rows: found.results.map(({ picture }) => ({ picture, video: "", text: "" })),
+    rows: found.results.map(({ picture, ...rest }) => ({ picture, video: "", text: "", ...rest })),
   };
-  state.web = { words, page: found.page, hasMore: found.hasMore };
+  state.web = { site, words, page: found.page, hasMore: found.hasMore };
   state.ticked = new Set();
   renderSelect();
   renderSource();
+  const what = videos ? "videos" : "pictures";
   showStatus(found.results.length
-    ? `Page ${found.page}. Select a row in your list, then click a picture.`
-    : "No pictures found. Try other words.");
+    ? `Page ${found.page}. Select a row in your list, then click ${videos ? "a video's row" : "a picture"}.`
+    : `No ${what} found. Try other words.`);
 }
 
 // The AI's answer shows in the Source column under this id, like a search.
@@ -302,10 +306,11 @@ function usePickedPicture(link: string) {
   showStatus("Picture changed. Select a row in your list, then click the AI row.");
 }
 
-// Search and AI results point at Bing's pictures, so shooting one saves a copy first. The result
-// is updated too, so shooting it again doesn't copy it again.
+// Bing and AI results point at Bing's pictures, so shooting one saves a copy first. The result
+// is updated too, so shooting it again doesn't copy it again. YouTube's pictures stay links,
+// like a pasted YouTube link's, since YouTube keeps one at a fixed address for each video.
 async function keepCopy(row: Row) {
-  const fromBing = state.web !== null || state.source?.id === AI_SOURCE;
+  const fromBing = state.web?.site.finds === "pictures" || state.source?.id === AI_SOURCE;
   if (!fromBing || !/^https:/.test(row.picture)) return row;
   showStatus("Saving the picture…");
   const { picture } = await storage.copySearchPicture(row.picture);
@@ -324,8 +329,8 @@ function renderPager() {
   const pager = $("source-pager");
   pager.hidden = !state.web;
   if (!state.web) return;
-  const { words, page, hasMore } = state.web;
-  const go = (to: number) => () => guarded(() => showSearchPage("Bing", words, to));
+  const { site, words, page, hasMore } = state.web;
+  const go = (to: number) => () => guarded(() => showSearchPage(site, words, to));
   pager.replaceChildren(
     el("button", { type: "button", disabled: page === 1, onclick: go(page - 1) }, "‹ Previous"),
     el("span", {}, `Page ${page}`),
@@ -523,7 +528,9 @@ function setView(view: typeof state.view) {
 $("search-buttons").replaceChildren(...PICTURE_SEARCHES.map((site) => el("button", {
   type: site.opens === "results" ? "submit" : "button",
   class: site.opens === "results" ? "primary" : "",
-  title: site.opens === "results" ? `Show ${site.name} pictures in the Source column` : `Open ${site.name} pictures in a new tab`,
+  title: site.opens === "results"
+    ? `Show ${site.name} ${site.finds} in the Source column`
+    : `Open ${site.name} pictures in a new tab`,
   onclick: (event: Event) => {
     event.preventDefault();
     searchPictures(site);
@@ -546,6 +553,8 @@ $("ai-open").addEventListener("click", () => {
   aiMessage("");
   aiDialog.showModal();
   $("ai-ask").focus();
+  // The note about practice answers shows until the server says the AI is real.
+  storage.aiInfo().then(({ real }) => { $("ai-practice").hidden = real; }).catch(() => {});
 });
 $("ai-cancel").addEventListener("click", () => aiDialog.close());
 $("ai-form").addEventListener("submit", async (event) => {

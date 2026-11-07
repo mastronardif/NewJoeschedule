@@ -17,6 +17,9 @@ services:
       DB_NAME: joeschedule
       DB_USER: joeschedule
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # The AI gateway (C:\FxM\Dev\AiGateway). Without these the AI button gives practice answers.
+      AI_GATEWAY_URL: ${AI_GATEWAY_URL:-}
+      AI_GATEWAY_KEY: ${AI_GATEWAY_KEY:-}
     ports:
       # Only reachable from the HP itself. Other machines come in through Nginx
       # at /joeschedule/, or through an SSH tunnel: scripts/sync.sh tunnel
@@ -26,6 +29,7 @@ services:
       web:
         aliases:
           - joeschedule-app
+      ai-gateway:
     volumes:
       - .:/workspace
       # Linux packages stay in the container instead of the project folder.
@@ -59,6 +63,10 @@ networks:
   # Shared with Nginx. OpenHost's compose.yaml creates it, so start that stack first.
   web:
     name: joeschedule-web
+    external: true
+  # Shared with the AI gateway only, never Nginx. scripts/sync.sh up creates it if it's missing.
+  ai-gateway:
+    name: ai-gateway
     external: true
 
 volumes:

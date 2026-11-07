@@ -21,7 +21,7 @@
         <button id="new-list" type="button" class="primary">New list</button>
       </div>
       <form id="picture-search" class="picture-search" role="search">
-        <label for="search-words">Pictures</label>
+        <label for="search-words">Pictures and videos</label>
         <input id="search-words" type="search" placeholder="Search for…" autocomplete="off">
         <div id="search-buttons" class="search-buttons"></div>
       </form>
@@ -90,7 +90,7 @@
       <textarea id="ai-ask" rows="4" maxlength="300" required
         placeholder="Give me a 3 row list of a boy planting a flower"></textarea>
       <p class="ai-note">The rows show in Source with a picture for each. Click them into your list.
-        For now the answer is a practice one, not a real AI.</p>
+        <span id="ai-practice">For now the answer is a practice one, not a real AI.</span></p>
       <p id="ai-message" class="ai-message" role="status" aria-live="polite"></p>
       <div class="ai-buttons">
         <button id="ai-cancel" type="button">Cancel</button>

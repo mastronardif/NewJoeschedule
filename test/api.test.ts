@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { Pool } from "pg";
 import { createApp } from "../src/app.ts";
+import { AiUnavailableError } from "../src/ask-ai.ts";
 import { createPool, createStore } from "../src/store.ts";
 import { SAMPLE_CATEGORIES, SAMPLE_LISTS } from "../src/sample-data.ts";
 
@@ -53,19 +54,24 @@ before(async () => {
       if (words === "alike") return { results: ["a", "b"].map((id) => ({ picture: `https://tse1.mm.bing.net/th?id=${id}` })), hasMore: false };
       return { results: [{ picture: `https://tse1.mm.bing.net/th?id=${words}${page}` }], hasMore: page < 2 };
     };
+    const fakeVideos = async (words: string) => {
+      if (words === "broken") throw new Error("YouTube is down");
+      return { results: [{ picture: "https://i.ytimg.com/vi/acEaNz3n56I/hqdefault.jpg", video: "https://www.youtube.com/watch?v=acEaNz3n56I", text: words }], hasMore: false };
+    };
     const fakeThumbnail = async () => PNG;
     const fakeVideoInfo = async (link: string) =>
       link.includes("youtube.com") ? { title: "A video", picture: "https://i.ytimg.com/vi/x/hqdefault.jpg" } : null;
     // "broken" fails, "nonsense" never answers with a list, and anything else gets two rows.
     const fakeAskAi = async (prompt: string, task: string) => {
       if (task === "broken") throw new Error("The gateway is down");
+      if (task === "capped") throw new AiUnavailableError("The AI has reached today's limit. Try again tomorrow.");
       aiPrompts.push(prompt);
       if (task === "nonsense") return "I can't make a list from that.";
       if (task === "alike") return JSON.stringify({ name: "Alike", rows: ["1", "2", "3"].map((text) => ({ text, search: "alike" })) });
       return JSON.stringify({ name: "Planting", rows: [{ text: "Dig a hole", search: "dig" }, { text: "Water it", search: "broken" }] });
     };
     server = createApp(store, {
-      videoInfo: fakeVideoInfo, searchPictures: fakeSearch, fetchThumbnail: fakeThumbnail, askAi: fakeAskAi,
+      videoInfo: fakeVideoInfo, searchPictures: fakeSearch, searchVideos: fakeVideos, fetchThumbnail: fakeThumbnail, askAi: fakeAskAi, realAi: false,
     }).listen(0, "127.0.0.1", () => resolve());
   });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -275,6 +281,21 @@ test("picture search returns rows and pages, and reports when Bing fails", async
   assert.equal((await call("GET", "api/picture-search?q=broken")).status, 502);
 });
 
+test("video search returns rows with a video, picture and title, and reports when YouTube fails", async () => {
+  const found = await call("GET", "api/video-search?q=guitar%20tabs");
+  assert.equal(found.status, 200);
+  assert.deepEqual(found.body, {
+    page: 1,
+    results: [{ picture: "https://i.ytimg.com/vi/acEaNz3n56I/hqdefault.jpg", video: "https://www.youtube.com/watch?v=acEaNz3n56I", text: "guitar tabs" }],
+    hasMore: false,
+  });
+  assert.equal((await call("GET", "api/video-search?q=")).status, 400);
+  assert.equal((await call("GET", `api/video-search?q=${"x".repeat(101)}`)).status, 400);
+  const broken = await call("GET", "api/video-search?q=broken");
+  assert.equal(broken.status, 502);
+  assert.match(broken.body.error, /YouTube/);
+});
+
 test("the AI's rows come back with the first picture for each step", async () => {
   const made = await call("POST", "api/ask-ai", { ask: " a 2 row list of planting " });
   assert.equal(made.status, 200);
@@ -303,6 +324,7 @@ test("the AI route refuses bad asks and reports when the AI fails", async () => 
   const down = await call("POST", "api/ask-ai", { ask: "broken" });
   assert.equal(down.status, 502);
   assert.match(down.body.error, /isn't available/);
+  assert.match((await call("POST", "api/ask-ai", { ask: "capped" })).body.error, /today's limit/);
 
   const before = aiPrompts.length;
   const nonsense = await call("POST", "api/ask-ai", { ask: "nonsense" });
@@ -318,4 +340,9 @@ test("a search picture is copied only from Bing's picture servers", async () => 
   for (const link of ["https://example.com/x.png", "http://tse1.mm.bing.net/th?id=x", "https://192.168.1.1/x", "https://tse1.mm.bing.net.evil.com/x", ""]) {
     assert.equal((await call("POST", "api/pictures/from-search", { link })).status, 400, link);
   }
+});
+
+test("the AI button can tell whether its answers are real", async () => {
+  // The tests use a fake AI, so the server reports practice answers unless told otherwise.
+  assert.deepEqual((await call("GET", "api/ask-ai")).body, { real: false });
 });

@@ -68,6 +68,16 @@ Three columns:
   only from Bing's picture servers. Google refuses framing and reading, so it opens in a new tab
   for Copy image and Ctrl+V. The owner chose this knowing it breaks Bing's terms and can stop
   working when Bing changes its page; a Bing frame was tried first and dragging from it failed.
+- **YouTube search (done 2026-11-07):** a YouTube button in the same search box. The server reads
+  YouTube's results page (`src/video-search.ts`) with Restricted Mode on, and each result is a
+  Source row with the video, its picture and its title as the text, so it plays like any video
+  row. One page of about 20; more would need YouTube's fragile scrolling address. Like Bing, this
+  breaks YouTube's terms and can stop working. Its pictures stay links, like a pasted YouTube
+  link's. An AI for videos comes later.
+- **Video search, later, only if reading the page breaks or gets blocked:** switch to the YouTube
+  Data API. It's free with a Google Cloud key (no card needed for the free quota): 10,000 units a
+  day, and a search costs 100, so about 100 searches a day. The key goes in the HP's `.env`. Keep
+  the page reading until then, since this is a low-cost site.
 - **Web search, later:** add Brave or Pixabay through their official APIs as other choices in
   `client/picture-search.ts`. Their keys go in the laptop's `.env`.
 - **Agents:** a revocable key per agent, drafts for review, and version history.
@@ -85,13 +95,23 @@ printing, paid subscriptions, email, Golf and Minds.
 
 Saving to iPhone, sending texts from the app, and a Claude connector for agents.
 
-**AI button (page done 2026-11-04, with a practice answer).** An [AI] button next to the Source
+**AI button (page done 2026-11-04; real AI wired 2026-11-06).** An [AI] button next to the Source
 heading opens a form for an ask such as "a 3 row list of a boy planting a flower". The answer shows
-as Source rows for point and shoot, like picture search.
+as Source rows for point and shoot, like picture search. Pick picture… on each row opens a grid
+of Bing's other pictures for its words.
 
 - **Built:** the button, the form and `POST /api/ask-ai`, using `prompts/make-list.txt` and
-  `src/ask-ai.ts`. `mockAskAi` makes up the answer and knows planting. Replacing `askAi` with the
-  gateway call is the only change needed.
+  `src/ask-ai.ts`.
+  - **Real answers:** with `AI_GATEWAY_URL` and `AI_GATEWAY_KEY` in the HP's `.env`,
+    `gatewayAskAi` calls the AI gateway (`C:\FxM\Dev\AiGateway`, in `~/aigateway` on the HP).
+    The two share the private `ai-gateway` Docker network.
+  - **Practice answers:** without those settings, `mockAskAi` makes up the answer for a few
+    routines.
+  - **Showing which:** `GET /api/ask-ai` says which one is in use, so the form can say so.
+  - **Tried for real on 2026-11-06:** one ask through the gateway on the PC took 8.8 s and cost
+    $0.04. Claude's JSON was read on the first try.
+- **Nginx:** `/joeschedule/` waits up to 300 s for an answer (`proxy_read_timeout`), because a
+  real ask and its one retry can pass Nginx's default 60 s.
 - **Bing problem (2026-11-04):** with safe search (`adlt=strict`, or its cookie), Bing uses only
   the first word of a search, so "red bus" finds red things. This also affects the Pictures search.
   For now the search words put the most important word first. The real fix is a picture search

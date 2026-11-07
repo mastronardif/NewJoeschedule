@@ -27,9 +27,14 @@ export const savePicture = (picture: Blob) =>
 export type SearchPage = { page: number; results: { picture: string }[]; hasMore: boolean };
 export const searchPictures = (words: string, page: number) =>
   request<SearchPage>(`api/picture-search?q=${encodeURIComponent(words)}&page=${page}`);
+// YouTube videos, each with its picture and title. Always one page.
+export const searchVideos = (words: string) =>
+  request<{ page: number; results: Row[]; hasMore: boolean }>(`api/video-search?q=${encodeURIComponent(words)}`);
 // Saves a copy of a search result's picture and returns the address a row points at.
 export const copySearchPicture = (link: string) =>
   request<{ picture: string }>("api/pictures/from-search", "POST", { link });
+// Whether the AI button gets real answers or practice ones.
+export const aiInfo = () => request<{ real: boolean }>("api/ask-ai");
 // The AI button's rows, each with the first Bing picture for its step and the words it searched.
 export const askAi = (ask: string) =>
   request<{ name: string; rows: (Row & { search: string })[] }>("api/ask-ai", "POST", { ask });
