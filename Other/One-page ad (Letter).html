@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JoeSchedule Ad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --blue: #1e3fae;
+    --blue-soft: #edf1fd;
+    --orange: #fdbb74;
+    --orange-dark: #e3570f;
+    --green: #157a3e;
+    --green-soft: #ecfbf1;
+    --cream: #fffaf2;
+    --ink: #1c2230;
+    --muted: #4c5464;
+    --line: #d4dae4;
+    --card: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  html { background: #e9e9ec; }
+  body {
+    margin: 0;
+    font: 400 16px/1.5 Inter, system-ui, sans-serif;
+    color: var(--ink);
+    background: #e9e9ec;
+  }
+  .page {
+    width: 8.5in;
+    min-height: 11in;
+    margin: 24px auto;
+    background: var(--cream);
+    box-shadow: 0 4px 24px rgba(0,0,0,.12);
+    position: relative;
+    overflow: hidden;
+  }
+  .hero {
+    background: var(--blue);
+    color: #fff;
+    padding: .34in .6in 1.38in;
+  }
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .brand { font: 900 24px Nunito, sans-serif; letter-spacing: -.01em; }
+  .brand span { color: var(--orange); }
+  .badge {
+    background: var(--orange);
+    color: var(--ink);
+    font: 600 13px Inter, sans-serif;
+    letter-spacing: .06em;
+    padding: 6px 16px;
+    border-radius: 999px;
+  }
+  h1 {
+    font: 900 46px/1.08 Nunito, sans-serif;
+    letter-spacing: -.01em;
+    margin: 22px 0 12px;
+    max-width: 6.6in;
+  }
+  .lead { font-size: 16.5px; line-height: 1.55; color: #dbe3fb; max-width: 6.2in; margin: 0; }
+
+  .cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .18in;
+    padding: 0 .6in;
+    margin-top: -1.15in;
+  }
+  .card {
+    background: var(--card);
+    border-radius: 18px;
+    padding: 16px 20px;
+    box-shadow: 0 6px 20px rgba(20,30,60,.10);
+  }
+  .card h2 { font: 800 18px Nunito, sans-serif; margin: 0 0 10px; }
+  .stack { display: grid; gap: .18in; align-content: start; }
+
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .steps li {
+    display: flex; align-items: center; gap: 14px;
+    padding: 7px 10px; border-radius: 10px;
+    background: #f6f7f9; color: var(--ink); font-size: 16px;
+  }
+  .steps .n {
+    width: 28px; height: 28px; border-radius: 7px; flex: none;
+    display: grid; place-items: center;
+    background: #65738a; color: #fff; font-weight: 600; font-size: 15px;
+  }
+  .steps .done { background: var(--green-soft); color: var(--muted); }
+  .steps .done .n { background: var(--green); }
+  .steps .done::after { content: "✓"; margin-left: auto; color: var(--green); font-weight: 700; }
+  .steps .now { background: var(--blue-soft); }
+  .steps .now .n { background: var(--blue); }
+
+  .muted { color: var(--muted); margin: 0 0 10px; }
+  .tokens { display: flex; gap: 14px; }
+  .token {
+    width: 48px; height: 48px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 20px;
+    border: 3px solid var(--line); color: #dfe4ec;
+  }
+  .token.on { border-color: var(--orange-dark); color: var(--orange-dark); background: #fff6ee; }
+
+  .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .choices span {
+    text-align: center; padding: 9px 0; border-radius: 9px; font-weight: 500; font-size: 15px;
+  }
+  .choices span:nth-child(1) { background: var(--blue-soft); color: var(--blue); }
+  .choices span:nth-child(2) { background: #fff3e8; color: #a3400c; }
+  .choices span:nth-child(3) { background: var(--green-soft); color: var(--green); }
+
+  .features { padding: .24in .6in 0; }
+  .features h2 { font: 800 25px Nunito, sans-serif; margin: 0 0 12px; }
+  .features ul {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px .45in;
+  }
+  .features li { display: flex; gap: 12px; font-size: 14.5px; line-height: 1.45; }
+  .features li::before {
+    content: "✓"; flex: none;
+    width: 24px; height: 24px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--orange); color: var(--ink); font-weight: 700; font-size: 14px;
+  }
+
+  .try {
+    margin: .22in .6in .14in;
+    display: flex; align-items: center; gap: 28px;
+    background: var(--blue); color: #fff;
+    border-radius: 18px; padding: 16px 24px;
+  }
+  .try-text { flex: 1; min-width: 0; }
+  .try h2 { font: 900 23px Nunito, sans-serif; margin: 0 0 4px; }
+  .try p { margin: 0 0 10px; color: #dbe3fb; }
+  .url {
+    display: inline-block; max-width: 100%;
+    background: #fff; color: var(--blue);
+    font: 700 18px Inter, sans-serif;
+    padding: 8px 16px; border-radius: 10px;
+    text-decoration: none; overflow-wrap: anywhere;
+  }
+  .qr { flex: none; width: 1.2in; background: #fff; border-radius: 10px; padding: 4px; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  .proof { margin: 0 .6in; padding-bottom: .2in; color: var(--muted); font-size: 13px; }
+
+  @page { size: letter; margin: 0; }
+  @media print {
+    html, body { background: none; }
+    .page { margin: 0; box-shadow: none; width: 8.5in; height: 11in; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+
+  /* Phones: the page reflows instead of staying letter-sized. */
+  @media screen and (max-width: 860px) {
+    .page { width: auto; min-height: 0; margin: 0; box-shadow: none; }
+    .hero { padding: 28px 16px 140px; }
+    h1 { font-size: 38px; margin: 28px 0 18px; }
+    .lead { font-size: 17px; }
+    .cards { grid-template-columns: 1fr; padding: 0 16px; margin-top: -110px; gap: 16px; }
+    .stack { gap: 16px; }
+    .tokens { gap: 8px; }
+    .token { width: 46px; height: 46px; }
+    .features { padding: 32px 16px 0; }
+    .features h2 { font-size: 26px; }
+    .features ul { grid-template-columns: 1fr; }
+    .try { margin: 28px 16px; flex-direction: column; align-items: flex-start; padding: 20px; }
+    .qr { width: 140px; }
+    .proof { margin: 0 16px; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <section class="hero">
+    <div class="top">
+      <div class="brand">JoeSchedule<span>.com</span></div>
+      <div class="badge">ALL-NEW VERSION</div>
+    </div>
+    <h1>Visual schedules that make every day go smoother.</h1>
+    <p class="lead">Build picture schedules, token boards, choice boards and visual stories in minutes. Print them, or share them online with every caregiver, teacher and therapist.</p>
+  </section>
+
+  <section class="cards" aria-label="Examples">
+    <div class="card">
+      <h2>Morning Routine</h2>
+      <ol class="steps">
+        <li class="done"><span class="n">1</span>Wake up</li>
+        <li class="done"><span class="n">2</span>Get dressed</li>
+        <li class="done"><span class="n">3</span>Eat breakfast</li>
+        <li class="now"><span class="n">4</span>Brush teeth</li>
+        <li><span class="n">5</span>Pack backpack</li>
+      </ol>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <h2>Token Board</h2>
+        <p class="muted">I am working for: <strong style="color:var(--ink)">Play time</strong></p>
+        <div class="tokens" aria-label="3 of 5 tokens earned">
+          <span class="token on">★</span><span class="token on">★</span><span class="token on">★</span><span class="token">★</span><span class="token">★</span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Choice Board</h2>
+        <p class="muted">What do you want to do?</p>
+        <div class="choices"><span>Blocks</span><span>Music</span><span>Outside</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="features">
+    <h2>Everything you need, in one place</h2>
+    <ul>
+      <li><span><strong>50+ ABA programs.</strong> Run them and customize every session.</span></li>
+      <li><span><strong>Your own picture symbols,</strong> with custom text for any task.</span></li>
+      <li><span><strong>Ready-made schedules</strong> and choice boards to start fast.</span></li>
+      <li><span><strong>Online storage</strong> shared by caregivers, teachers and therapists.</span></li>
+      <li><span><strong>Print or go mobile.</strong> Use on paper, a laptop or a handheld.</span></li>
+      <li><span><strong>Contracts, rule cards</strong> and visual stories for tough moments.</span></li>
+    </ul>
+  </section>
+
+  <section class="try">
+    <div class="try-text">
+      <h2>Try the new version</h2>
+      <p>Open it in your browser, or scan the code with your phone's camera.</p>
+      <a class="url" href="https://192.168.1.45/joeschedule/">https://192.168.1.45/joeschedule/</a>
+    </div>
+    <div class="qr">
+      <svg viewBox="0 0 37 37" role="img" aria-label="QR code for https://192.168.1.45/joeschedule/" shape-rendering="crispEdges"><rect width="37" height="37" fill="#fff"/><path fill="#000" d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM15 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM22 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM29 4h1v1h-1zM30 4h1v1h-1zM31 4h1v1h-1zM32 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM17 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM21 5h1v1h-1zM23 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM17 6h1v1h-1zM18 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM32 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM13 7h1v1h-1zM16 7h1v1h-1zM18 7h1v1h-1zM19 7h1v1h-1zM21 7h1v1h-1zM23 7h1v1h-1zM24 7h1v1h-1zM26 7h1v1h-1zM28 7h1v1h-1zM29 7h1v1h-1zM30 7h1v1h-1zM32 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM17 8h1v1h-1zM19 8h1v1h-1zM21 8h1v1h-1zM22 8h1v1h-1zM23 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM29 8h1v1h-1zM30 8h1v1h-1zM32 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM16 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM21 9h1v1h-1zM24 9h1v1h-1zM26 9h1v1h-1zM32 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM29 10h1v1h-1zM30 10h1v1h-1zM31 10h1v1h-1zM32 10h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM16 11h1v1h-1zM18 11h1v1h-1zM4 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM14 12h1v1h-1zM17 12h1v1h-1zM18 12h1v1h-1zM19 12h1v1h-1zM20 12h1v1h-1zM21 12h1v1h-1zM25 12h1v1h-1zM28 12h1v1h-1zM30 12h1v1h-1zM31 12h1v1h-1zM32 12h1v1h-1zM6 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM18 13h1v1h-1zM23 13h1v1h-1zM24 13h1v1h-1zM25 13h1v1h-1zM28 13h1v1h-1zM30 13h1v1h-1zM31 13h1v1h-1zM4 14h1v1h-1zM5 14h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM16 14h1v1h-1zM18 14h1v1h-1zM22 14h1v1h-1zM25 14h1v1h-1zM27 14h1v1h-1zM30 14h1v1h-1zM5 15h1v1h-1zM6 15h1v1h-1zM9 15h1v1h-1zM12 15h1v1h-1zM13 15h1v1h-1zM15 15h1v1h-1zM18 15h1v1h-1zM19 15h1v1h-1zM21 15h1v1h-1zM24 15h1v1h-1zM25 15h1v1h-1zM26 15h1v1h-1zM29 15h1v1h-1zM32 15h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM10 16h1v1h-1zM12 16h1v1h-1zM15 16h1v1h-1zM16 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM20 16h1v1h-1zM23 16h1v1h-1zM25 16h1v1h-1zM26 16h1v1h-1zM27 16h1v1h-1zM32 16h1v1h-1zM7 17h1v1h-1zM11 17h1v1h-1zM12 17h1v1h-1zM14 17h1v1h-1zM15 17h1v1h-1zM16 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM25 17h1v1h-1zM26 17h1v1h-1zM28 17h1v1h-1zM29 17h1v1h-1zM30 17h1v1h-1zM31 17h1v1h-1zM32 17h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM18 18h1v1h-1zM19 18h1v1h-1zM21 18h1v1h-1zM22 18h1v1h-1zM23 18h1v1h-1zM26 18h1v1h-1zM30 18h1v1h-1zM32 18h1v1h-1zM4 19h1v1h-1zM5 19h1v1h-1zM7 19h1v1h-1zM9 19h1v1h-1zM12 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM18 19h1v1h-1zM19 19h1v1h-1zM28 19h1v1h-1zM30 19h1v1h-1zM32 19h1v1h-1zM4 20h1v1h-1zM5 20h1v1h-1zM6 20h1v1h-1zM10 20h1v1h-1zM13 20h1v1h-1zM25 20h1v1h-1zM29 20h1v1h-1zM4 21h1v1h-1zM5 21h1v1h-1zM6 21h1v1h-1zM7 21h1v1h-1zM8 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM14 21h1v1h-1zM16 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM22 21h1v1h-1zM23 21h1v1h-1zM25 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM30 21h1v1h-1zM31 21h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM10 22h1v1h-1zM12 22h1v1h-1zM15 22h1v1h-1zM17 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM21 22h1v1h-1zM22 22h1v1h-1zM23 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM28 22h1v1h-1zM29 22h1v1h-1zM32 22h1v1h-1zM4 23h1v1h-1zM5 23h1v1h-1zM6 23h1v1h-1zM7 23h1v1h-1zM8 23h1v1h-1zM9 23h1v1h-1zM11 23h1v1h-1zM12 23h1v1h-1zM14 23h1v1h-1zM15 23h1v1h-1zM17 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM29 23h1v1h-1zM30 23h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM7 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM12 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM28 24h1v1h-1zM29 24h1v1h-1zM30 24h1v1h-1zM31 24h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM15 25h1v1h-1zM17 25h1v1h-1zM19 25h1v1h-1zM22 25h1v1h-1zM24 25h1v1h-1zM28 25h1v1h-1zM29 25h1v1h-1zM4 26h1v1h-1zM5 26h1v1h-1zM6 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM12 26h1v1h-1zM13 26h1v1h-1zM14 26h1v1h-1zM16 26h1v1h-1zM17 26h1v1h-1zM19 26h1v1h-1zM21 26h1v1h-1zM23 26h1v1h-1zM24 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM29 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM12 27h1v1h-1zM13 27h1v1h-1zM15 27h1v1h-1zM16 27h1v1h-1zM17 27h1v1h-1zM21 27h1v1h-1zM24 27h1v1h-1zM28 27h1v1h-1zM31 27h1v1h-1zM32 27h1v1h-1zM4 28h1v1h-1zM6 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM10 28h1v1h-1zM12 28h1v1h-1zM15 28h1v1h-1zM16 28h1v1h-1zM17 28h1v1h-1zM20 28h1v1h-1zM23 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1zM29 28h1v1h-1zM31 28h1v1h-1zM32 28h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM7 29h1v1h-1zM8 29h1v1h-1zM10 29h1v1h-1zM12 29h1v1h-1zM13 29h1v1h-1zM16 29h1v1h-1zM18 29h1v1h-1zM19 29h1v1h-1zM20 29h1v1h-1zM22 29h1v1h-1zM24 29h1v1h-1zM27 29h1v1h-1zM32 29h1v1h-1zM4 30h1v1h-1zM6 30h1v1h-1zM7 30h1v1h-1zM8 30h1v1h-1zM10 30h1v1h-1zM16 30h1v1h-1zM17 30h1v1h-1zM18 30h1v1h-1zM19 30h1v1h-1zM23 30h1v1h-1zM25 30h1v1h-1zM28 30h1v1h-1zM30 30h1v1h-1zM31 30h1v1h-1zM32 30h1v1h-1zM4 31h1v1h-1zM10 31h1v1h-1zM13 31h1v1h-1zM22 31h1v1h-1zM23 31h1v1h-1zM25 31h1v1h-1zM27 31h1v1h-1zM28 31h1v1h-1zM30 31h1v1h-1zM32 31h1v1h-1zM4 32h1v1h-1zM5 32h1v1h-1zM6 32h1v1h-1zM7 32h1v1h-1zM8 32h1v1h-1zM9 32h1v1h-1zM10 32h1v1h-1zM12 32h1v1h-1zM13 32h1v1h-1zM14 32h1v1h-1zM15 32h1v1h-1zM18 32h1v1h-1zM19 32h1v1h-1zM20 32h1v1h-1zM24 32h1v1h-1zM25 32h1v1h-1zM26 32h1v1h-1zM27 32h1v1h-1zM28 32h1v1h-1zM29 32h1v1h-1z"/></svg>
+    </div>
+  </section>
+
+  <p class="proof">Proven visual strategies for improving communication and tackling behavior challenges in autism.</p>
+</main>
+</body>
+</html>
