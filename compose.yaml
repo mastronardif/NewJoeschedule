@@ -20,6 +20,12 @@ services:
       # The AI gateway (C:\FxM\Dev\AiGateway). Without these the AI button gives practice answers.
       AI_GATEWAY_URL: ${AI_GATEWAY_URL:-}
       AI_GATEWAY_KEY: ${AI_GATEWAY_KEY:-}
+      # MailGateway (C:\FxM\Dev\MailGateway), for Send to on the view page. Without these the
+      # page offers Copy link only. The token is MG_API_TOKEN_JOESCHEDULE in MailGateway's .env.
+      MAILGATEWAY_URL: ${MAILGATEWAY_URL:-}
+      MAILGATEWAY_TOKEN: ${MAILGATEWAY_TOKEN:-}
+      # Where people open the app, for the links in messages.
+      PUBLIC_URL: ${PUBLIC_URL:-https://192.168.1.45/joeschedule/}
     ports:
       # Only reachable from the HP itself. Other machines come in through Nginx
       # at /joeschedule/, or through an SSH tunnel: scripts/sync.sh tunnel
@@ -30,6 +36,7 @@ services:
         aliases:
           - joeschedule-app
       ai-gateway:
+      mailgateway-api:
     volumes:
       - .:/workspace
       # Linux packages stay in the container instead of the project folder.
@@ -67,6 +74,11 @@ networks:
   # Shared with the AI gateway only, never Nginx. scripts/sync.sh up creates it if it's missing.
   ai-gateway:
     name: ai-gateway
+    external: true
+  # MailGateway's private API network (internal, no way out). MailGateway's compose file creates
+  # it, so start MailGateway first.
+  mailgateway-api:
+    name: mailgateway-api
     external: true
 
 volumes:

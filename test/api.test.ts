@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import type { Pool } from "pg";
 import { createApp } from "../src/app.ts";
 import { AiUnavailableError } from "../src/ask-ai.ts";
+import type { Message } from "../src/mail-gateway.ts";
 import { createPool, createStore } from "../src/store.ts";
 import { SAMPLE_CATEGORIES, SAMPLE_LISTS } from "../src/sample-data.ts";
 
@@ -22,6 +23,7 @@ let pool: Pool;
 let server: Server;
 let base: string;
 const aiPrompts: string[] = [];
+const sentMail: Message[] = [];
 
 async function call(method: string, path: string, body?: unknown) {
   const response = await fetch(base + path, {
@@ -70,8 +72,18 @@ before(async () => {
       if (task === "alike") return JSON.stringify({ name: "Alike", rows: ["1", "2", "3"].map((text) => ({ text, search: "alike" })) });
       return JSON.stringify({ name: "Planting", rows: [{ text: "Dig a hole", search: "dig" }, { text: "Water it", search: "broken" }] });
     };
+    // MailGateway: "frank" and "mom" are contacts, and "down" fails to send.
+    const fakeMail = {
+      available: true,
+      contacts: async () => ["frank", "mom"],
+      send: async (message: Message) => {
+        if (message.to === "down") throw new Error("MailGateway is down");
+        sentMail.push(message);
+      },
+    };
     server = createApp(store, {
       videoInfo: fakeVideoInfo, searchPictures: fakeSearch, searchVideos: fakeVideos, fetchThumbnail: fakeThumbnail, askAi: fakeAskAi, realAi: false,
+      mail: fakeMail, publicUrl: "https://example.test/joeschedule/",
     }).listen(0, "127.0.0.1", () => resolve());
   });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -187,7 +199,7 @@ test("ids that can't exist are not found", async () => {
 });
 
 test("the page and its files are served", async () => {
-  for (const path of ["", "build/app.js", "style.css", "view.html", "view.css", "build/view.js", "samples/soap.svg"]) {
+  for (const path of ["", "build/app.js", "style.css", "view.html", "view.css", "build/view.js", "build/share.js", "share.css", "samples/soap.svg"]) {
     assert.equal((await fetch(base + path)).status, 200, path);
   }
 });
@@ -345,4 +357,111 @@ test("a search picture is copied only from Bing's picture servers", async () => 
 test("the AI button can tell whether its answers are real", async () => {
   // The tests use a fake AI, so the server reports practice answers unless told otherwise.
   assert.deepEqual((await call("GET", "api/ask-ai")).body, { real: false });
+});
+
+async function page(path: string) {
+  const response = await fetch(base + path);
+  return { status: response.status, html: await response.text(), headers: response.headers };
+}
+
+test("a shared link shows the list read-only, with its view definition", async () => {
+  const { body: list } = await call("POST", "api/lists", {
+    name: "Chores <b>today</b>",
+    rows: [sampleRow, { text: "Feed the cat & dog" }, { text: "" }, { picture: "", video: "https://www.youtube.com/watch?v=acEaNz3n56I", text: "" }],
+  });
+  const views = await call("GET", "api/views");
+  assert.deepEqual(views.body.map((def: { name: string }) => def.name), ["def.list", "def.np", "def.chores"]);
+
+  for (const view of ["def.list", "def.np", "def.chores"]) {
+    const made = await call("POST", `api/lists/${list.id}/shares`, { view });
+    assert.equal(made.status, 201, view);
+    assert.match(made.body.code, /^[2-9a-hjkmnp-zA-HJ-NP-Z]{8}$/);
+    assert.equal(made.body.link, `s/${made.body.code}`);
+
+    const shown = await page(made.body.link);
+    assert.equal(shown.status, 200, view);
+    assert.match(shown.headers.get("content-type") ?? "", /text\/html/);
+    assert.equal(shown.headers.get("x-robots-tag"), "noindex");
+    assert.match(shown.headers.get("content-security-policy") ?? "", /default-src 'self'/);
+    assert.match(shown.html, /<base href="\.\.\/">/);
+    // Saved text never becomes markup.
+    assert.match(shown.html, /<h1>Chores &lt;b&gt;today&lt;\/b&gt;<\/h1>/);
+    assert.match(shown.html, /Feed the cat &amp; dog/);
+    assert.equal((shown.html.match(/<li class="step/g) ?? []).length, 3, "the blank row is left out");
+    // A video row with no picture gets the video's own picture and opens the video.
+    assert.match(shown.html, /src="https:\/\/i\.ytimg\.com\/vi\/acEaNz3n56I\/hqdefault\.jpg"/);
+    assert.match(shown.html, /href="https:\/\/www\.youtube\.com\/watch\?v=acEaNz3n56I" target="_blank" rel="noopener noreferrer"/);
+    assert.equal(shown.html.includes('data-template="steps"'), view === "def.np", view);
+    assert.equal(shown.html.includes('id="np-next"'), view === "def.np", view);
+    assert.equal((shown.html.match(/type="checkbox"/g) ?? []).length, view === "def.chores" ? 3 : 0, view);
+  }
+
+  const { body: { code } } = await call("POST", `api/lists/${list.id}/shares`, {});
+  assert.doesNotMatch((await page(`s/${code}`)).html, /checkbox|np-next/, "def.list is the default");
+
+  // The link shows the list as it is now.
+  await call("PUT", `api/lists/${list.id}`, { name: "Renamed", rows: [{ text: "Only row" }] });
+  const edited = (await page(`s/${code}`)).html;
+  assert.match(edited, /<h1>Renamed<\/h1>/);
+  assert.match(edited, /Only row/);
+});
+
+test("shared links can be previewed, refused, turned off, and go when the list does", async () => {
+  const { body: list } = await call("POST", "api/lists", { name: "Steps", rows: [{ text: "One" }] });
+  const preview = await page(`v/${list.id}/def.np`);
+  assert.equal(preview.status, 200);
+  assert.match(preview.html, /<base href="\.\.\/\.\.\/">/);
+  assert.match(preview.html, /data-template="steps"/);
+  assert.match((await page(`v/${list.id}`)).html, /<base href="\.\.\/">/);
+  for (const path of [`v/${list.id}/def.nope`, "v/0/def.list", "v/abc", "v/999999999/def.list", "s/zzzzzzzz", "s/short", "s/aaaaaaaa%3Cb%3E"]) {
+    const missing = await page(path);
+    assert.equal(missing.status, 404, path);
+    assert.match(missing.html, /This link isn't working/, path);
+  }
+
+  assert.equal((await call("POST", `api/lists/${list.id}/shares`, { view: "def.nope" })).status, 400);
+  assert.equal((await call("POST", `api/lists/${list.id}/shares`, { view: 7 })).status, 400);
+  assert.equal((await call("POST", "api/lists/999999999/shares", { view: "def.list" })).status, 404);
+
+  const { body: { code } } = await call("POST", `api/lists/${list.id}/shares`, { view: "def.list" });
+  assert.equal((await call("DELETE", `api/shares/${code}`)).status, 204);
+  assert.equal((await page(`s/${code}`)).status, 404, "turned off");
+  assert.equal((await call("DELETE", "api/shares/zzzzzzzz")).status, 404);
+
+  const { body: { code: other } } = await call("POST", `api/lists/${list.id}/shares`, { view: "def.list" });
+  await call("DELETE", `api/lists/${list.id}`);
+  assert.equal((await page(`s/${other}`)).status, 404, "deleted with its list");
+});
+
+test("a share code that's already taken is replaced by a fresh one", async () => {
+  const store = createStore(pool);
+  const { body: list } = await call("POST", "api/lists", { name: "Codes", rows: [] });
+  const codes = ["aaaaaaaa", "aaaaaaaa", "bbbbbbbb"];
+  assert.equal(await store.createShare(list.id, "def.list", () => codes.shift()!), "aaaaaaaa");
+  assert.equal(await store.createShare(list.id, "def.list", () => codes.shift()!), "bbbbbbbb");
+  assert.equal(await store.createShare("999999999", "def.list", () => "cccccccc"), null);
+});
+
+test("a list's link can be sent to a contact through MailGateway", async () => {
+  assert.deepEqual((await call("GET", "api/contacts")).body, { available: true, contacts: ["frank", "mom"] });
+  const { body: list } = await call("POST", "api/lists", { name: "Shopping", rows: [{ text: "Milk" }] });
+
+  const sent = await call("POST", `api/lists/${list.id}/send`, { view: "def.chores", to: "frank" });
+  assert.equal(sent.status, 202);
+  const message = sentMail.at(-1)!;
+  assert.deepEqual(message, {
+    id: `joeschedule-${sent.body.code}-frank`, to: "frank", subject: "Shopping", text: "Shopping",
+    link: `https://example.test/joeschedule/s/${sent.body.code}`,
+  });
+  assert.match((await page(`s/${sent.body.code}`)).html, /type="checkbox"/, "the link uses the chosen view");
+
+  for (const body of [{ to: "x@evil.example" }, { to: "" }, {}, { to: "frank", view: "def.nope" }]) {
+    assert.equal((await call("POST", `api/lists/${list.id}/send`, body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await call("POST", "api/lists/999999999/send", { to: "frank" })).status, 404);
+
+  const before = sentMail.length;
+  const failed = await call("POST", `api/lists/${list.id}/send`, { to: "down" });
+  assert.equal(failed.status, 502);
+  assert.equal(sentMail.length, before);
 });

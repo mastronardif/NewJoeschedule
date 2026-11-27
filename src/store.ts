@@ -1,5 +1,5 @@
 // All database access goes through here.
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import pg from "pg";
 import type { List, ListInput, ListKind, ListSummary, Row } from "../shared/types.ts";
 import { SAMPLE_CATEGORIES, SAMPLE_LISTS } from "./sample-data.ts";
@@ -46,7 +46,23 @@ const SCHEMA = `
     data bytea NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
   );
+
+  -- Read-only links: /s/<code> shows a list with one of the view definitions in shared/views.ts.
+  -- The list is shown as it is now, so edits show up. Turning a share off stops its link.
+  CREATE TABLE IF NOT EXISTS shares (
+    code text PRIMARY KEY,
+    list_id bigint NOT NULL REFERENCES lists (id) ON DELETE CASCADE,
+    view text NOT NULL,
+    active boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
 `;
+
+const CODE_LETTERS = "23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
+
+export function newShareCode() {
+  return Array.from({ length: 8 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
+}
 
 export class CategoryReadOnlyError extends Error {}
 
@@ -182,6 +198,34 @@ export function createStore(pool: pg.Pool) {
         [id],
       );
       return picture ?? null;
+    },
+
+    // Returns the new code, or null if there's no such list.
+    async createShare(listId: string, view: string, makeCode = newShareCode) {
+      for (let tries = 0; tries < 5; tries++) {
+        const { rows: [made] } = await pool.query<{ code: string }>(
+          `INSERT INTO shares (code, list_id, view) SELECT $1, id, $3 FROM lists WHERE id = $2
+           ON CONFLICT (code) DO NOTHING RETURNING code`,
+          [makeCode(), listId, view],
+        );
+        if (made) return made.code;
+        const { rowCount } = await pool.query("SELECT 1 FROM lists WHERE id = $1", [listId]);
+        if (!rowCount) return null;
+      }
+      throw new Error("Couldn't make an unused share code");
+    },
+
+    async getShare(code: string) {
+      const { rows: [share] } = await pool.query<{ listId: string; view: string }>(
+        `SELECT list_id AS "listId", view FROM shares WHERE code = $1 AND active`,
+        [code],
+      );
+      return share ?? null;
+    },
+
+    async turnOffShare(code: string) {
+      const { rowCount } = await pool.query("UPDATE shares SET active = false WHERE code = $1", [code]);
+      return rowCount === 1;
     },
 
     async deleteList(id: string) {

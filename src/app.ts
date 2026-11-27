@@ -1,7 +1,10 @@
 import express from "express";
-import type { ErrorRequestHandler } from "express";
+import type { ErrorRequestHandler, Response } from "express";
 import { isPictureLink, MAX_PICTURE_BYTES, WEB_LINK } from "../shared/links.ts";
 import type { ListInput, Row } from "../shared/types.ts";
+import { DEFAULT_VIEW, SHARE_CODE, VIEW_DEFS, viewDef } from "../shared/views.ts";
+import { defaultMailGateway, PUBLIC_URL } from "./mail-gateway.ts";
+import { notFoundPage, sharePage } from "./share-page.ts";
 import { AiAnswerError, AiUnavailableError, askAi, buildPrompt, MAX_ASK, parseAiList, usingRealAi } from "./ask-ai.ts";
 import type { AiList } from "./ask-ai.ts";
 import { pictureType } from "./pictures.ts";
@@ -70,11 +73,18 @@ const handleErrors: ErrorRequestHandler = (err, req, res, next) => {
 };
 
 // The parts that reach other sites, swappable so the tests don't depend on YouTube, Bing or the AI.
-const SERVICES = { videoInfo, searchPictures, searchVideos, fetchThumbnail, askAi, realAi: usingRealAi };
+const SERVICES = {
+  videoInfo, searchPictures, searchVideos, fetchThumbnail, askAi, realAi: usingRealAi,
+  mail: defaultMailGateway, publicUrl: PUBLIC_URL,
+};
+
+// MailGateway's contact names.
+const CONTACT = /^[a-z0-9][a-z0-9-]{0,30}$/;
 
 export function createApp(store: Store, services: Partial<typeof SERVICES> = {}) {
   const {
     videoInfo: getVideoInfo, searchPictures: search, searchVideos: findVideos, fetchThumbnail: download, askAi: ask, realAi,
+    mail, publicUrl,
   } = { ...SERVICES, ...services };
   const app = express();
   app.disable("x-powered-by");
@@ -113,6 +123,97 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
   app.delete("/api/lists/:id", async (req, res) => {
     if (await store.deleteList(req.params.id)) res.status(204).end();
     else res.status(404).json({ error: "List not found" });
+  });
+
+  // Shared links. Anyone with the link can see the list, read-only.
+  app.get("/api/views", (req, res) => {
+    res.json(VIEW_DEFS);
+  });
+
+  app.post("/api/lists/:id/shares", async (req, res) => {
+    const view = req.body?.view ?? DEFAULT_VIEW;
+    if (typeof view !== "string" || !viewDef(view)) {
+      throw new BadRequest(`view must be one of ${VIEW_DEFS.map((def) => def.name).join(", ")}`);
+    }
+    const code = await store.createShare(req.params.id, view);
+    if (code) res.status(201).json({ code, view, link: `s/${code}` });
+    else res.status(404).json({ error: "List not found" });
+  });
+
+  // Who a link can be sent to, by name. Empty when MailGateway isn't set up or isn't answering.
+  app.get("/api/contacts", async (req, res) => {
+    if (!mail.available) {
+      res.json({ available: false, contacts: [] });
+      return;
+    }
+    try {
+      res.json({ available: true, contacts: await mail.contacts() });
+    } catch (err) {
+      console.error("Getting contacts failed:", err);
+      res.json({ available: false, contacts: [], error: "Sending isn't available right now." });
+    }
+  });
+
+  // Makes a read-only link and sends it to a contact through MailGateway.
+  app.post("/api/lists/:id/send", async (req, res) => {
+    const view = req.body?.view ?? DEFAULT_VIEW;
+    const to = req.body?.to;
+    if (typeof view !== "string" || !viewDef(view)) throw new BadRequest("view isn't a view definition");
+    if (typeof to !== "string" || !CONTACT.test(to)) throw new BadRequest("to must be a contact's name");
+    const list = await store.getList(req.params.id);
+    if (!list) {
+      res.status(404).json({ error: "List not found" });
+      return;
+    }
+    const code = await store.createShare(list.id, view);
+    if (!code) {
+      res.status(404).json({ error: "List not found" });
+      return;
+    }
+    const link = new URL(`s/${code}`, publicUrl).href;
+    try {
+      await mail.send({ id: `joeschedule-${code}-${to}`, to, subject: list.name.slice(0, 40), text: list.name, link });
+    } catch (err) {
+      console.error("Sending a list failed:", err);
+      await store.turnOffShare(code);
+      res.status(502).json({ error: "Couldn't send it right now. Try again later, or copy the link instead." });
+      return;
+    }
+    res.status(202).json({ code, link, to });
+  });
+
+  app.delete("/api/shares/:code", async (req, res) => {
+    if (SHARE_CODE.test(req.params.code) && await store.turnOffShare(req.params.code)) res.status(204).end();
+    else res.status(404).json({ error: "Share not found" });
+  });
+
+  async function sendShare(res: Response, listId: string | null, view: string, base: string, key: string) {
+    const def = viewDef(view);
+    const list = def && listId && /^[1-9]\d{0,17}$/.test(listId) ? await store.getList(listId) : null;
+    res.set({
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-cache",
+      "X-Robots-Tag": "noindex",
+      "Referrer-Policy": "no-referrer",
+      // The page's own files only, and pictures from https sites, since rows can link to them.
+      "Content-Security-Policy": "default-src 'self'; img-src 'self' https:; base-uri 'self'; frame-ancestors 'none'; form-action 'none'",
+    });
+    if (list && def) res.send(sharePage(list, def, { base, key }));
+    else res.status(404).send(notFoundPage(base));
+  }
+
+  app.get("/s/:code", async (req, res) => {
+    const share = SHARE_CODE.test(req.params.code) ? await store.getShare(req.params.code) : null;
+    await sendShare(res, share?.listId ?? null, share?.view ?? "", "../", `share:${req.params.code}`);
+  });
+
+  // The owner's preview of a list with any definition, before making a link.
+  app.get("/v/:list", async (req, res) => {
+    await sendShare(res, req.params.list, DEFAULT_VIEW, "../", `preview:${req.params.list}:${DEFAULT_VIEW}`);
+  });
+  app.get("/v/:list/:view", async (req, res) => {
+    const { list, view } = req.params;
+    await sendShare(res, list, view, "../../", `preview:${list}:${view}`);
   });
 
   app.get("/api/video-info", async (req, res) => {

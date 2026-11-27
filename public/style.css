@@ -79,6 +79,7 @@ input[type="text"] {
 }
 .top h1 { font-size: 20px; color: var(--accent); }
 .status { color: var(--muted); }
+.about-link { margin-left: auto; font-size: 14px; color: var(--accent); }
 .status.error { color: var(--danger); font-weight: 600; }
 
 .columns {

@@ -1,5 +1,6 @@
 // The view page: one saved list, shown as a list or as cards, ready to print.
 import type { List } from "../shared/types.ts";
+import { VIEW_DEFS } from "../shared/views.ts";
 import { el } from "./dom.ts";
 import { setUpPlayer, videoPicture } from "./player.ts";
 import { qrCode } from "./qr.ts";
@@ -60,6 +61,70 @@ phone.addEventListener("click", (event) => {
 setUpPlayer();
 
 const id = params.get("list") ?? "";
+
+// Share link: a read-only /s/<code> link showing this list with one of the view definitions.
+const shareBox = $("share-box") as HTMLDialogElement;
+const shareView = $("share-view") as HTMLSelectElement;
+shareView.replaceChildren(...VIEW_DEFS.map((def) => el("option", { value: def.name }, `${def.label} (${def.name})`)));
+const sharePreview = () => $("share-preview").setAttribute("href", `v/${id}/${shareView.value}`);
+const shareReset = () => {
+  $("share-result").hidden = true;
+  $("share-error").hidden = true;
+  sharePreview();
+};
+shareView.addEventListener("change", shareReset);
+$("share").addEventListener("click", () => {
+  shareReset();
+  shareBox.showModal();
+});
+$("share-close").addEventListener("click", () => shareBox.close());
+$("share-make").addEventListener("click", async () => {
+  try {
+    const { link } = await storage.createShare(id, shareView.value);
+    const address = new URL(link, location.href).href;
+    $("share-link").textContent = address;
+    $("share-code").replaceChildren(qrCode(address, "QR code that opens the shared link"));
+    $("share-result").hidden = false;
+    $("share-error").hidden = true;
+  } catch (err) {
+    $("share-error").textContent = (err as Error).message;
+    $("share-error").hidden = false;
+  }
+});
+// Send to: only when MailGateway is set up. Asked once, when the box first opens.
+let contactsAsked = false;
+$("share").addEventListener("click", async () => {
+  if (contactsAsked) return;
+  contactsAsked = true;
+  try {
+    const { available, contacts } = await storage.contacts();
+    if (!available || contacts.length === 0) return;
+    $("send-to").replaceChildren(...contacts.map((name) => el("option", { value: name }, name)));
+    $("send-row").hidden = false;
+  } catch {
+    // Sending is extra; the link still works without it.
+  }
+});
+$("send").addEventListener("click", async () => {
+  const button = $("send") as HTMLButtonElement;
+  const to = ($("send-to") as HTMLSelectElement).value;
+  button.disabled = true;
+  try {
+    await storage.sendList(id, shareView.value, to);
+    $("send-note").textContent = `Sent to ${to}. It arrives as an email within a minute or so.`;
+    $("share-error").hidden = true;
+  } catch (err) {
+    $("share-error").textContent = (err as Error).message;
+    $("share-error").hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
+$("share-copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("share-link").textContent ?? "");
+  $("share-copy").textContent = "Copied";
+  setTimeout(() => { $("share-copy").textContent = "Copy link"; }, 1500);
+});
 try {
   if (!/^[1-9]\d{0,17}$/.test(id)) throw new Error("List not found");
   list = await storage.getList(id);

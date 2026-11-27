@@ -60,8 +60,38 @@ Three columns:
 - **View page:** `view.html?list=<id>` opens from View in the Select column, in a new tab. It shows
   the saved list as a List or as Cards, 3.5 × 2 in business cards like the old site, with Print.
   Open on phone shows a QR code of the page's address for an iPhone camera to scan.
-- **Sending:** read-only short links with a random code, and a Copy link button first. They'll
-  point at the view page. Email opens the user's own mail app with the link.
+- **Sending:** read-only short links with a random code, and a Copy link button first. Email opens
+  the user's own mail app with the link.
+- **Shared views (built 2026-11-25):** a shared view is (a list) × (a view definition), like the old
+  site's many forms of one list. `https://…/joeschedule/s/<code>` opens it with no login.
+  - **Definitions:** in `shared/views.ts`. Each is a template plus settings:
+    - `def.list`: rows, read-only.
+    - `def.np`: steps, one row at a time with Back/Next, swipe and arrow keys.
+    - `def.chores`: rows with tick boxes, for chores or shopping.
+  - **Adding a view:** a new way to show a list is usually a new definition. Games and the like
+    would be a new template.
+  - **Page:** built on the server (`src/share-page.ts`), with all saved text escaped and a strict
+    Content-Security-Policy. `client/share.ts` only runs Back/Next and the ticks. Ticks and the
+    current step stay in that phone's browser, so the list never changes.
+  - **Links:**
+    - A link always shows the list as it is now.
+    - A code is 8 characters and stops working when turned off (`DELETE /api/shares/<code>`) or
+      when the list is deleted. Anyone with a link can see the list, by the owner's choice.
+    - On the home Wi-Fi only for now (192.168.1.45).
+  - **API:** `GET /api/views`; `POST /api/lists/<id>/shares {view}` returns `{code, link}`.
+  - **Making one:** Share link… on the view page picks a definition, makes the link, shows a QR
+    code and copies it. `/v/<id>/<def>` previews without making a link.
+  - **Send to (built 2026-11-26):** in the same box, Send to [contact] makes a new link and sends
+    it through MailGateway (`src/mail-gateway.ts`). For now it arrives as an email, since the
+    carriers closed email-to-text.
+    - **Routes:** `GET /api/contacts` gives names only; `POST /api/lists/<id>/send {view, to}`.
+    - **Contacts:** MailGateway holds the list and the addresses (`MG_SMS_<NAME>` in its `.env`).
+      JoeSchedule and the page only see names.
+    - **Settings:** `MAILGATEWAY_URL` and `MAILGATEWAY_TOKEN` in the HP's `.env`. The token is a copy
+      of MailGateway's `MG_API_TOKEN_JOESCHEDULE`. The app joins the internal `mailgateway-api`
+      network, so start MailGateway first.
+    - **Without those settings:** the box offers Copy link only.
+    - **Failures:** a send that fails turns its link off again.
 - **Web search (done):** a Pictures search box in the Select column. The server reads Bing's
   results page (`src/picture-search.ts`) and the results show as Source rows, 30 per page, for
   point and shoot. Shooting a result saves a copy of Bing's thumbnail as a saved picture, fetched

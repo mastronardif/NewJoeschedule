@@ -38,4 +38,11 @@ export const aiInfo = () => request<{ real: boolean }>("api/ask-ai");
 // The AI button's rows, each with the first Bing picture for its step and the words it searched.
 export const askAi = (ask: string) =>
   request<{ name: string; rows: (Row & { search: string })[] }>("api/ask-ai", "POST", { ask });
+// A read-only link to a list, shown with one of the view definitions in shared/views.ts.
+export const createShare = (id: string, view: string) =>
+  request<{ code: string; view: string; link: string }>(`api/lists/${id}/shares`, "POST", { view });
+// Contacts a link can be sent to, by name, and sending one a new link through MailGateway.
+export const contacts = () => request<{ available: boolean; contacts: string[]; error?: string }>("api/contacts");
+export const sendList = (id: string, view: string, to: string) =>
+  request<{ code: string; link: string; to: string }>(`api/lists/${id}/send`, "POST", { view, to });
 export const videoInfo = (link: string) => request<VideoInfo>(`api/video-info?link=${encodeURIComponent(link)}`);

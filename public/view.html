@@ -16,6 +16,7 @@
         <button id="view-cards" type="button" aria-pressed="false">Cards</button>
       </div>
       <button id="open-on-phone" type="button" title="Show a code to scan with your phone's camera">Open on phone</button>
+      <button id="share" type="button" title="Make a read-only link to send to someone">Share link…</button>
       <button id="print" type="button" class="primary">Print</button>
     </div>
   </header>
@@ -30,6 +31,28 @@
     <p class="phone-note">The phone needs to be on your home Wi-Fi for now, and it will warn about the
       certificate the first time. That goes away once the site is public.</p>
     <button id="phone-close" type="button" class="primary">Done</button>
+  </dialog>
+
+  <dialog id="share-box" class="phone" aria-labelledby="share-title">
+    <h2 id="share-title">Share a read-only link</h2>
+    <p>Anyone with the link can see this list. They can't change it, and edits you make show up.</p>
+    <p><label for="share-view">Show it as</label>
+      <select id="share-view"></select></p>
+    <p><a id="share-preview" target="_blank" rel="noopener">Preview</a></p>
+    <button id="share-make" type="button" class="primary">Make link</button>
+    <div id="share-result" hidden>
+      <p id="share-link" class="phone-address"></p>
+      <div id="share-code" class="phone-code"></div>
+      <button id="share-copy" type="button">Copy link</button>
+    </div>
+    <div id="send-row" class="send-row" hidden>
+      <p><label for="send-to">Send to</label>
+        <select id="send-to"></select>
+        <button id="send" type="button" class="primary">Send</button></p>
+      <p id="send-note" class="phone-note">They get the link by email for now.</p>
+    </div>
+    <p id="share-error" class="share-error" hidden></p>
+    <button id="share-close" type="button">Done</button>
   </dialog>
 
   <dialog id="player" class="player" aria-label="Video">
