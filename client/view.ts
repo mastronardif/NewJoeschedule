@@ -6,6 +6,7 @@ import { setUpPlayer, videoPicture } from "./player.ts";
 import { qrCode } from "./qr.ts";
 import * as storage from "./storage.ts";
 import { withoutBlanks } from "./list-edit.ts";
+import { drawListPictures } from "./list-picture.ts";
 
 type Style = "list" | "cards";
 
@@ -125,6 +126,65 @@ $("share-copy").addEventListener("click", async () => {
   $("share-copy").textContent = "Copied";
   setTimeout(() => { $("share-copy").textContent = "Copy link"; }, 1500);
 });
+// Save as picture: the list drawn as one or more pictures. Phones get Share, which opens
+// Messages and the rest; the PC downloads them, to email to the phone.
+const pictureBox = $("picture-box") as HTMLDialogElement;
+let pictureFiles: File[] = [];
+const previewLinks: string[] = [];
+// Phones only: on Windows, Share opens Windows' own share box, and a download is what's wanted.
+const canSharePictures = (files: File[]) => matchMedia("(pointer: coarse)").matches
+  && typeof navigator.canShare === "function" && navigator.canShare({ files });
+const fileName = (name: string, index: number, count: number) => {
+  const base = name.replace(/[^\w -]+/g, "").trim().replace(/\s+/g, "-") || "list";
+  return count > 1 ? `${base}-${index + 1}.jpg` : `${base}.jpg`;
+};
+$("save-picture").addEventListener("click", async () => {
+  if (!list) return;
+  previewLinks.splice(0).forEach((link) => URL.revokeObjectURL(link));
+  pictureFiles = [];
+  $("picture-previews").replaceChildren();
+  $("picture-note").textContent = "Making the picture…";
+  ($("picture-download") as HTMLButtonElement).disabled = true;
+  $("picture-share").hidden = true;
+  pictureBox.showModal();
+  try {
+    const rows = withoutBlanks(list.rows);
+    if (rows.length === 0) throw new Error("This list has no rows yet.");
+    const blobs = await drawListPictures(list.name, rows);
+    pictureFiles = blobs.map((blob, index) => new File([blob], fileName(list!.name, index, blobs.length), { type: "image/jpeg" }));
+    $("picture-previews").replaceChildren(...pictureFiles.map((file, index) => {
+      const link = URL.createObjectURL(file);
+      previewLinks.push(link);
+      return el("img", { src: link, alt: `Picture ${index + 1} of ${list!.name}` });
+    }));
+    const share = canSharePictures(pictureFiles);
+    $("picture-share").hidden = !share;
+    ($("picture-download") as HTMLButtonElement).disabled = false;
+    const many = pictureFiles.length > 1 ? `${pictureFiles.length} pictures, so each stays sharp in a text` : "One picture";
+    $("picture-note").textContent = share
+      ? `${many}. Share sends ${pictureFiles.length > 1 ? "them" : "it"} to Messages, Mail or Photos.`
+      : `${many}. Download, then email ${pictureFiles.length > 1 ? "them" : "it"} to your phone and text from there.`;
+  } catch (err) {
+    $("picture-note").textContent = (err as Error).message;
+  }
+});
+$("picture-share").addEventListener("click", async () => {
+  try {
+    // Files only: on iPhones a title can arrive in Messages as a second attachment.
+    await navigator.share({ files: pictureFiles });
+  } catch (err) {
+    // Closing the share sheet isn't a problem.
+    if ((err as Error).name !== "AbortError") $("picture-note").textContent = (err as Error).message;
+  }
+});
+$("picture-download").addEventListener("click", () => {
+  pictureFiles.forEach((file, index) => {
+    const link = previewLinks[index];
+    el("a", { href: link, download: file.name }).click();
+  });
+});
+$("picture-close").addEventListener("click", () => pictureBox.close());
+
 try {
   if (!/^[1-9]\d{0,17}$/.test(id)) throw new Error("List not found");
   list = await storage.getList(id);

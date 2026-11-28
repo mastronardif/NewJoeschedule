@@ -17,6 +17,7 @@
       </div>
       <button id="open-on-phone" type="button" title="Show a code to scan with your phone's camera">Open on phone</button>
       <button id="share" type="button" title="Make a read-only link to send to someone">Share link…</button>
+      <button id="save-picture" type="button" title="Make a picture of this list, to text or save to a phone">Save as picture</button>
       <button id="print" type="button" class="primary">Print</button>
     </div>
   </header>
@@ -53,6 +54,17 @@
     </div>
     <p id="share-error" class="share-error" hidden></p>
     <button id="share-close" type="button">Done</button>
+  </dialog>
+
+  <dialog id="picture-box" class="phone picture-box" aria-labelledby="picture-title">
+    <h2 id="picture-title">Picture of this list</h2>
+    <p id="picture-note">Making the picture…</p>
+    <div id="picture-previews" class="picture-previews"></div>
+    <p class="picture-buttons">
+      <button id="picture-share" type="button" class="primary" hidden>Share…</button>
+      <button id="picture-download" type="button" disabled>Download</button>
+      <button id="picture-close" type="button">Done</button>
+    </p>
   </dialog>
 
   <dialog id="player" class="player" aria-label="Video">

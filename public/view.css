@@ -40,7 +40,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
   padding: 12px 16px;
 }
 .view-top h1 { font-size: 22px; color: var(--accent); }
-.view-tools { display: flex; gap: 8px; }
+.view-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .toggle { display: flex; }
 .toggle button:first-child { border-radius: 6px 0 0 6px; }
 .toggle button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
@@ -154,6 +154,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .send-row { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .send-row button { margin-left: 6px; }
 #share-close { margin-left: 6px; }
+.picture-box { width: min(520px, 94vw); }
+.picture-previews { display: flex; flex-direction: column; gap: 10px; max-height: 55vh; overflow-y: auto; }
+.picture-previews img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.picture-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 
 .player { width: min(900px, 92vw); padding: 0; border: 0; border-radius: 10px; background: #111; }
 .player::backdrop { background: rgb(0 0 0 / .7); }
@@ -169,7 +173,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 @page { size: letter; margin: 0.5in; }
 @media print {
   body { background: #fff; }
-  .view-tools, .video-badge, .phone { display: none; }
+  .view-tools, .video-badge, .phone, .picture-box { display: none; }
   .view-top { padding: 0 0 0.2in; }
   .schedule { padding: 0; max-width: none; }
   .step { border-color: #999; }

@@ -60,6 +60,11 @@ Three columns:
 - **View page:** `view.html?list=<id>` opens from View in the Select column, in a new tab. It shows
   the saved list as a List or as Cards, 3.5 × 2 in business cards like the old site, with Print.
   Open on phone shows a QR code of the page's address for an iPhone camera to scan.
+- **Save as picture (2026-11-28):** on the View page. `client/list-picture.ts` draws the list on a
+  canvas as JPEGs, 1080 wide, each row's picture with its text under it, at most 8 rows per
+  picture so texts don't blur. Phones get Share (to Messages, Mail or Photos); the PC downloads
+  them. This is for texting a schedule while the site is home-only. Pictures from sites that don't
+  allow reading them (CORS) show "Picture missing"; Bing, YouTube and saved pictures all work.
 - **Sending:** read-only short links with a random code, and a Copy link button first. Email opens
   the user's own mail app with the link.
 - **Shared views (built 2026-11-25):** a shared view is (a list) × (a view definition), like the old
