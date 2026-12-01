@@ -1,6 +1,7 @@
 import Sortable from "sortablejs";
 import { looksLikeVideo, MAX_PICTURE_BYTES, WEB_LINK } from "../shared/links.ts";
 import type { List, ListSummary, Row } from "../shared/types.ts";
+import { setUpColumns } from "./columns.ts";
 import { el, picture } from "./dom.ts";
 import { PICTURE_SEARCHES } from "./picture-search.ts";
 import type { PictureSearch, ResultsSearch } from "./picture-search.ts";
@@ -524,6 +525,35 @@ function setView(view: typeof state.view) {
   state.view = view;
   renderSource();
 }
+
+const resetColumns = setUpColumns(
+  document.querySelector(".columns") as HTMLElement,
+  [...document.querySelectorAll<HTMLElement>(".column-bar")] as [HTMLElement, HTMLElement],
+  $button("select-collapse"),
+);
+
+// The profile button: initials at the top right, and a small card when clicked.
+const profile = $("profile") as HTMLDialogElement;
+storage.me().then(({ name, initials, real }) => {
+  $("profile-open").textContent = initials;
+  $("profile-open").title = `${name}: profile`;
+  $("profile-open").setAttribute("aria-label", `Profile for ${name}`);
+  $("profile-initials").textContent = initials;
+  $("profile-name").textContent = name;
+  $("profile-note").textContent = real ? "Signed in" : "Login isn't built yet, so everyone here is you for now.";
+  $("profile-open").hidden = false;
+}).catch(() => {});
+$("profile-open").addEventListener("click", () => profile.showModal());
+$("profile-close").addEventListener("click", () => profile.close());
+// A click outside the card closes it, like a menu.
+profile.addEventListener("click", (event) => {
+  if (event.target === profile) profile.close();
+});
+$("profile-columns").addEventListener("click", () => {
+  resetColumns();
+  profile.close();
+  showStatus("Column widths are back to normal");
+});
 
 $("search-buttons").replaceChildren(...PICTURE_SEARCHES.map((site) => el("button", {
   type: site.opens === "results" ? "submit" : "button",

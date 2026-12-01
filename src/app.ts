@@ -275,6 +275,12 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
     res.status(201).json({ picture: `pictures/${await store.savePicture(data, type)}` });
   });
 
+  // Who's logged in. There's no login yet, so it's always the owner, marked as a stand-in.
+  // When login is built, only this changes; the page's profile button already uses it.
+  app.get("/api/me", (req, res) => {
+    res.json({ name: "Frank M", initials: "FM", real: false });
+  });
+
   // Whether the AI button gets real answers, so its form can say so.
   app.get("/api/ask-ai", (req, res) => {
     res.json({ real: realAi });

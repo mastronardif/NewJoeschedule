@@ -80,16 +80,74 @@ input[type="text"] {
 .top h1 { font-size: 20px; color: var(--accent); }
 .status { color: var(--muted); }
 .about-link { margin-left: auto; font-size: 14px; color: var(--accent); }
+.top { align-items: center; }
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .03em;
+}
+.avatar.big { width: 52px; height: 52px; font-size: 19px; flex: none; }
+.profile {
+  position: fixed;
+  inset: 52px 16px auto auto;
+  margin: 0;
+  width: min(320px, 92vw);
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  box-shadow: 0 8px 28px rgb(0 0 0 / .18);
+}
+.profile::backdrop { background: transparent; }
+.profile-head { display: flex; align-items: center; gap: 12px; }
+.profile-head h2 { font-size: 18px; }
+.profile-note { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.profile-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .status.error { color: var(--danger); font-weight: 600; }
 
 .columns {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(260px, 1.6fr) minmax(380px, 2fr);
-  gap: 12px;
+  /* client/columns.ts sets the widths once the page runs, and when the bars are dragged. */
+  grid-template-columns: minmax(170px, 1fr) 12px minmax(260px, 1.6fr) 12px minmax(380px, 2fr);
   padding: 0 16px 16px;
 }
+
+/* The drag bars between the columns, like the old site's frames. */
+.column-bar { position: relative; cursor: col-resize; touch-action: none; }
+.column-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+.column-bar:hover::after, .column-bar:focus-visible::after, .resizing .column-bar::after { background: var(--accent); }
+.column-bar:focus-visible { outline: none; }
+/* While dragging, the text under the pointer isn't selected and the cursor doesn't flicker. */
+.resizing { cursor: col-resize; user-select: none; }
+.resizing iframe { pointer-events: none; }
+
+.select-parts { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.collapse { padding: 2px 8px; font-size: 15px; line-height: 1.2; }
+/* Tucked away: only the button that brings it back shows. */
+.select-collapsed .select-parts,
+.select-collapsed #select-title,
+.select-collapsed #new-list { display: none; }
+.select-collapsed .column-head { justify-content: center; padding: 8px 4px; border-bottom: 0; }
 
 .column {
   min-height: 0;

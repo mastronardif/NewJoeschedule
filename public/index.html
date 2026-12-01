@@ -13,21 +13,27 @@
     <h1>JoeSchedule</h1>
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <a class="about-link" href="about.html" target="_blank" title="What JoeSchedule does, in a new tab">About</a>
+    <button id="profile-open" type="button" class="avatar" hidden aria-haspopup="dialog"></button>
   </header>
 
   <main class="columns">
     <section class="column" aria-labelledby="select-title">
       <div class="column-head">
+        <button id="select-collapse" type="button" class="collapse" aria-controls="select-parts">«</button>
         <h2 id="select-title">Select</h2>
         <button id="new-list" type="button" class="primary">New list</button>
       </div>
+      <div id="select-parts" class="select-parts">
       <form id="picture-search" class="picture-search" role="search">
         <label for="search-words">Pictures and videos</label>
         <input id="search-words" type="search" placeholder="Search for…" autocomplete="off">
         <div id="search-buttons" class="search-buttons"></div>
       </form>
       <nav id="select" class="column-body"></nav>
+      </div>
     </section>
+    <div class="column-bar" role="separator" aria-orientation="vertical" tabindex="0"
+      aria-label="Drag to change the Select and Source widths. Double-click for the normal widths."></div>
 
     <section class="column" aria-labelledby="source-title">
       <div class="column-head">
@@ -49,6 +55,8 @@
         <div id="source-pager" class="pager" hidden></div>
       </div>
     </section>
+    <div class="column-bar" role="separator" aria-orientation="vertical" tabindex="0"
+      aria-label="Drag to change the Source and List widths. Double-click for the normal widths."></div>
 
     <section class="column" aria-labelledby="list-title">
       <div class="column-head">
@@ -82,6 +90,21 @@
       <button id="player-close" type="button">Close</button>
     </div>
     <div id="player-body" class="player-body"></div>
+  </dialog>
+
+  <dialog id="profile" class="profile" aria-labelledby="profile-name">
+    <div class="profile-head">
+      <span id="profile-initials" class="avatar big" aria-hidden="true"></span>
+      <div>
+        <h2 id="profile-name"></h2>
+        <p id="profile-note" class="profile-note"></p>
+      </div>
+    </div>
+    <p class="profile-buttons">
+      <button id="profile-columns" type="button">Reset column widths</button>
+      <button type="button" disabled title="Comes with login">Sign out</button>
+      <button id="profile-close" type="button" class="primary">Done</button>
+    </p>
   </dialog>
 
   <dialog id="ai" class="ai-dialog" aria-labelledby="ai-title">

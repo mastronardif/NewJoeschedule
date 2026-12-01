@@ -45,6 +45,9 @@ Three columns:
 - **Rows:** a picture, an optional video link, and text, shown picture on top with the text
   underneath everywhere. The old label, such as a time, was dropped as unused. The app is for
   picture schedules for autistic people, so missing pictures matter.
+- **Column widths (2026-12-01):** drag bars between the columns, like the old site's frames
+  (`client/columns.ts`). Arrow keys work on a focused bar, double-click resets, and « tucks the
+  Select column away. Remembered in the browser only.
 - **Reordering:** keep point-and-shoot, and add drag-to-reorder.
 - **Picking:** a row is one record, as on the old site. Point at a row, then click a Source row to
   copy all of it there, and the selection stays put. Or tick several and use the arrow.
@@ -117,6 +120,8 @@ Three columns:
   `client/picture-search.ts`. Their keys go in the laptop's `.env`.
 - **Agents:** a revocable key per agent, drafts for review, and version history.
 - **Login:** none while it's local and single-user, but a real login before it goes public.
+  Until then, `GET /api/me` always answers "Frank M" (`real: false`), and the FM button at the top
+  right opens a profile card from it (2026-12-01). Login only has to change that route.
 - **Old data:** pictures and lists stay on the Pair web server. No import in the first version.
 - **Privacy:** real photos of children and real lists stay out of git, and links stay out of search
   engines.

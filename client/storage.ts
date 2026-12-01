@@ -34,6 +34,8 @@ export const searchVideos = (words: string) =>
 export const copySearchPicture = (link: string) =>
   request<{ picture: string }>("api/pictures/from-search", "POST", { link });
 // Whether the AI button gets real answers or practice ones.
+// Who's logged in, for the profile button.
+export const me = () => request<{ name: string; initials: string; real: boolean }>("api/me");
 export const aiInfo = () => request<{ real: boolean }>("api/ask-ai");
 // The AI button's rows, each with the first Bing picture for its step and the words it searched.
 export const askAi = (ask: string) =>

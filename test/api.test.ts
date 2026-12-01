@@ -357,6 +357,7 @@ test("a search picture is copied only from Bing's picture servers", async () => 
 test("the AI button can tell whether its answers are real", async () => {
   // The tests use a fake AI, so the server reports practice answers unless told otherwise.
   assert.deepEqual((await call("GET", "api/ask-ai")).body, { real: false });
+  assert.deepEqual((await call("GET", "api/me")).body, { name: "Frank M", initials: "FM", real: false });
 });
 
 async function page(path: string) {
