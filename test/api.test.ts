@@ -466,3 +466,21 @@ test("a list's link can be sent to a contact through MailGateway", async () => {
   assert.equal(failed.status, 502);
   assert.equal(sentMail.length, before);
 });
+
+test("library sets are read-only categories, and importing one again replaces it", async () => {
+  const store = createStore(pool);
+  const row = { picture: "samples/soap.svg", video: "", text: "Soap" };
+  const first = await store.replaceCategory({ name: "Bathroom", group: "Library", rows: [row] });
+  const second = await store.replaceCategory({ name: "Bathroom", group: "Library", rows: [row, row] });
+  assert.notEqual(first, second);
+  assert.equal((await fetch(`${base}api/lists/${first}`)).status, 404);
+
+  const { body: summaries } = await call("GET", "api/lists");
+  const library = summaries.filter((item: { group: string }) => item.group === "Library");
+  assert.deepEqual(library.map((item: { kind: string; rowCount: number }) => [item.kind, item.rowCount]), [["category", 2]]);
+  // The sample Bathroom category is a different set and stays.
+  assert.ok(summaries.some((item: { name: string; group: string }) => item.name === "Bathroom" && item.group === ""));
+
+  const edit = await call("PUT", `api/lists/${second}`, { name: "Mine now", rows: [] });
+  assert.equal(edit.status, 409);
+});

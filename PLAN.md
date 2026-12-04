@@ -122,7 +122,22 @@ Three columns:
 - **Login:** none while it's local and single-user, but a real login before it goes public.
   Until then, `GET /api/me` always answers "Frank M" (`real: false`), and the FM button at the top
   right opens a profile card from it (2026-12-01). Login only has to change that route.
-- **Old data:** pictures and lists stay on the Pair web server. No import in the first version.
+- **Old data:** members' pictures and lists stay on the Pair web server and are never imported,
+  including Bucci's, which is treated as a member.
+- **Old library (started 2026-12-03):** the old site's shared library comes over, one set at a
+  time, as read-only categories in the group `Library`, shown as "Library ★" in Select. Clicking one
+  opens it in Source, where rows are ticked into a list.
+  - **How:** `scripts/import-library.ts <set>…`, run in the app container. It reads the old XML
+    (`src/old-library.ts`) and saves each picture into the `pictures` table. Running it again
+    replaces the set. Old pictures without words get words from `OLD_PICTURE_WORDS`, each one
+    looked at first.
+  - **What's there:** 45 picture sets (the old Pictures menu, in `OLD_PICTURE_SETS`) and 35
+    shared schedules (the old Library menu, `schs.pl`).
+  - **Done:** Bathroom, 12 pictures.
+  - **Pictures' rights:** many look like 2000s stock clip art (names like `pd…`, `cr…`, `mx…`).
+    Check where they came from before charging for the library.
+  - **Later:** the 35 schedules, then list kinds (choice board, first/then, token board), games
+    and RDI-inspired cards.
 - **Privacy:** real photos of children and real lists stay out of git, and links stay out of search
   engines.
 

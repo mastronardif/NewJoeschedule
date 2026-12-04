@@ -138,7 +138,11 @@ function renderSelect() {
   for (const group of groups) {
     nav.append(selectSection(group || "Other lists", lists.filter((item) => item.group === group)));
   }
-  nav.append(selectSection("Categories", state.summaries.filter((item) => item.kind === "category")));
+  // Ready-made sets from the old site's library come first; the rest are the samples.
+  const categories = state.summaries.filter((item) => item.kind === "category");
+  const library = categories.filter((item) => item.group === "Library");
+  if (library.length) nav.append(selectSection("Library ★", library));
+  nav.append(selectSection("Categories", categories.filter((item) => item.group !== "Library")));
 
   $("groups").replaceChildren(...groups.filter(Boolean).map((value) => el("option", { value })));
 }

@@ -161,6 +161,18 @@ export function createStore(pool: pg.Pool) {
 
     getList,
 
+    // Puts in a read-only category, replacing one with the same name and group, so the
+    // library can be imported again without making copies. Returns the new id.
+    async replaceCategory(category: ListInput) {
+      return inTransaction(async (client) => {
+        await client.query(
+          "DELETE FROM lists WHERE kind = 'category' AND name = $1 AND group_name = $2",
+          [category.name, category.group],
+        );
+        return insertList(client, "category", category);
+      });
+    },
+
     async createList(list: ListInput) {
       const id = await inTransaction((client) => insertList(client, "list", list));
       return getList(id);
