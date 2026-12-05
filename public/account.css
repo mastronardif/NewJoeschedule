@@ -1,0 +1,106 @@
+/* The sign-in page and the owner's admin page. */
+:root {
+  --bg: #f4f5f2;
+  --panel: #ffffff;
+  --ink: #23302c;
+  --muted: #5e6b66;
+  --line: #d8ddd8;
+  --accent: #1f6f5c;
+  --accent-soft: #e0f0ea;
+  --danger: #a33a2c;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+h1, h2, p { margin: 0; }
+a { color: var(--accent); }
+
+button, input, textarea { font: inherit; color: inherit; }
+/* iPhones zoom in on any text box smaller than 16px. */
+input, textarea { font-size: 16px; }
+
+button {
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.small { padding: 3px 9px; font-size: 13px; }
+a.button { display: inline-block; padding: 7px 14px; border-radius: 6px; text-decoration: none; }
+a.button.primary { background: var(--accent); color: #fff; border: 1px solid var(--accent); }
+
+input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+
+label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.message { min-height: 1.4em; font-size: 14px; }
+.message.error { color: var(--danger); }
+.muted { color: var(--muted); font-size: 14px; }
+
+/* Sign in */
+.sign-in {
+  max-width: 380px;
+  margin: 10vh auto 24px;
+  padding: 0 16px;
+}
+.sign-in h1 { color: var(--accent); font-size: 26px; margin-bottom: 18px; text-align: center; }
+.sign-in form { display: grid; gap: 14px; }
+.sign-in h2 { font-size: 18px; }
+.sign-in .primary { width: 100%; padding: 10px; }
+
+/* Admin */
+.admin { max-width: 960px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 18px; }
+.admin-top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.admin-top h1 { color: var(--accent); font-size: 22px; margin-right: auto; }
+.admin h2 { font-size: 17px; margin-bottom: 12px; }
+.add-form { display: grid; grid-template-columns: 1.2fr 1.6fr 1fr auto; gap: 10px; align-items: end; }
+.add-form button { height: 40px; }
+@media (max-width: 700px) { .add-form { grid-template-columns: 1fr; } }
+
+.setup { display: grid; gap: 10px; margin-top: 16px; padding: 14px; border-radius: 8px; background: var(--accent-soft); }
+.setup textarea {
+  width: 100%;
+  min-height: 150px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 14px;
+  resize: vertical;
+}
+.setup-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+td .small + .small { margin-left: 4px; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; background: var(--bg); border: 1px solid var(--line); }
+.tag.ok { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.tag.late { color: var(--danger); }

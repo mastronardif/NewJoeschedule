@@ -8,8 +8,11 @@ import { notFoundPage, sharePage } from "./share-page.ts";
 import { AiAnswerError, AiUnavailableError, askAi, buildPrompt, MAX_ASK, parseAiList, usingRealAi } from "./ask-ai.ts";
 import type { AiList } from "./ask-ai.ts";
 import { pictureType } from "./pictures.ts";
-import { CategoryReadOnlyError } from "./store.ts";
-import type { Store } from "./store.ts";
+import {
+  checkPassword, hashPassword, initials, loginLimiter, MAX_PASSWORD, MIN_PASSWORD, readCookie, SESSION_COOKIE, SESSION_DAYS,
+} from "./auth.ts";
+import { AdminRemoveError, CategoryReadOnlyError, UserExistsError } from "./store.ts";
+import type { SessionUser, Store } from "./store.ts";
 import { fetchThumbnail, isBingThumbnail, searchPictures } from "./picture-search.ts";
 import { videoInfo } from "./video-info.ts";
 import { searchVideos } from "./video-search.ts";
@@ -59,6 +62,10 @@ function parseList(raw: unknown): ListInput {
 const handleErrors: ErrorRequestHandler = (err, req, res, next) => {
   if (err instanceof BadRequest) {
     res.status(400).json({ error: err.message });
+  } else if (err instanceof UserExistsError) {
+    res.status(409).json({ error: "There's already a user with that email" });
+  } else if (err instanceof AdminRemoveError) {
+    res.status(409).json({ error: err.message });
   } else if (err instanceof CategoryReadOnlyError) {
     res.status(409).json({ error: "Categories can't be changed" });
   } else if (err.type === "entity.too.large") {
@@ -81,6 +88,33 @@ const SERVICES = {
 // MailGateway's contact names.
 const CONTACT = /^[a-z0-9][a-z0-9-]{0,30}$/;
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseEmail(value: unknown) {
+  const email = cleanString(value, "email", MAX_NAME);
+  if (!EMAIL.test(email)) throw new BadRequest("Type an email address, such as name@example.com");
+  return email;
+}
+
+function parsePassword(value: unknown) {
+  if (typeof value !== "string" || value.length < MIN_PASSWORD || value.length > MAX_PASSWORD) {
+    throw new BadRequest(`A password needs at least ${MIN_PASSWORD} characters`);
+  }
+  return value;
+}
+
+function parseDate(value: unknown) {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value !== "string" || !DATE.test(value) || Number.isNaN(Date.parse(value))) {
+    throw new BadRequest("paidUntil must be a date such as 2027-12-05");
+  }
+  return value;
+}
+
+// The signed-in user, put there by the sign-in check below.
+const userOf = (res: Response) => res.locals.user as SessionUser;
+
 export function createApp(store: Store, services: Partial<typeof SERVICES> = {}) {
   const {
     videoInfo: getVideoInfo, searchPictures: search, searchVideos: findVideos, fetchThumbnail: download, askAi: ask, realAi,
@@ -100,28 +134,136 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
     else res.status(404).json({ error: "List not found" });
   });
 
+  // Signing in. The cookie only goes to this app's own path, since other apps share the host.
+  const cookiePath = new URL(publicUrl).pathname;
+  const sessionCookie = (token: string, maxAge: number) =>
+    `${SESSION_COOKIE}=${token}; Path=${cookiePath}; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+  const signIn = async (res: Response, userId: string) => {
+    res.set("Set-Cookie", sessionCookie(await store.createSession(userId), SESSION_DAYS * 86400));
+  };
+  const limiter = loginLimiter();
+  const setupLink = (token: string) => new URL(`login.html?invite=${token}`, publicUrl).href;
+
+  app.post("/api/login", async (req, res) => {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+    if (limiter.blocked(email)) {
+      res.status(429).json({ error: "Too many wrong passwords. Wait 15 minutes, then try again." });
+      return;
+    }
+    const user = email ? await store.userForLogin(email) : null;
+    if (!(await checkPassword(password.slice(0, MAX_PASSWORD), user?.passwordHash ?? null)) || !user) {
+      limiter.failed(email);
+      res.status(401).json({ error: "That email and password don't match" });
+      return;
+    }
+    limiter.succeeded(email);
+    await signIn(res, user.id);
+    res.status(204).end();
+  });
+
+  app.post("/api/logout", async (req, res) => {
+    const token = readCookie(req.headers.cookie, SESSION_COOKIE);
+    if (token) await store.deleteSession(token);
+    res.set("Set-Cookie", sessionCookie("", 0));
+    res.status(204).end();
+  });
+
+  // The setup link's page asks who it's for, then sets the password and signs them in.
+  app.get("/api/invite", async (req, res) => {
+    const token = typeof req.query.token === "string" ? req.query.token : "";
+    const user = token ? await store.inviteUser(token) : null;
+    if (user) res.json({ name: user.name, email: user.email });
+    else res.status(404).json({ error: "This link has expired or was already used. Ask for a new one." });
+  });
+
+  app.post("/api/set-password", async (req, res) => {
+    const token = typeof req.body?.token === "string" ? req.body.token : "";
+    const password = parsePassword(req.body?.password);
+    const userId = token ? await store.usePasswordInvite(token, await hashPassword(password)) : null;
+    if (!userId) {
+      res.status(404).json({ error: "This link has expired or was already used. Ask for a new one." });
+      return;
+    }
+    await signIn(res, userId);
+    res.status(204).end();
+  });
+
+  // Everything else under /api, and the list previews, needs someone signed in.
+  app.use(["/api", "/v"], async (req, res, next) => {
+    const token = readCookie(req.headers.cookie, SESSION_COOKIE);
+    const user = token ? await store.sessionUser(token) : null;
+    if (!user) {
+      res.status(401).json({ error: "Please sign in" });
+      return;
+    }
+    res.locals.user = user;
+    next();
+  });
+
+  app.get("/api/me", (req, res) => {
+    const { name, email, admin } = userOf(res);
+    res.json({ name, email, admin, initials: initials(name) });
+  });
+
+  // Adding users, for the owner. Each new user gets a setup link to send them.
+  app.use("/api/admin", (req, res, next) => {
+    if (userOf(res).admin) next();
+    else res.status(403).json({ error: "Only the owner can do that" });
+  });
+
+  app.get("/api/admin/users", async (req, res) => {
+    res.json(await store.allUsers());
+  });
+
+  app.post("/api/admin/users", async (req, res) => {
+    const name = cleanString(req.body?.name, "name", MAX_NAME);
+    if (!name) throw new BadRequest("Type the user's name");
+    const email = parseEmail(req.body?.email);
+    const paidUntil = parseDate(req.body?.paidUntil);
+    const { id, token } = await store.addUser({ name, email, paidUntil, admin: req.body?.admin === true });
+    res.status(201).json({ id, link: setupLink(token) });
+  });
+
+  app.post("/api/admin/users/:id/invite", async (req, res) => {
+    const token = await store.newInvite(req.params.id);
+    if (token) res.json({ link: setupLink(token) });
+    else res.status(404).json({ error: "User not found" });
+  });
+
+  app.put("/api/admin/users/:id/paid-until", async (req, res) => {
+    if (await store.setPaidUntil(req.params.id, parseDate(req.body?.paidUntil))) res.status(204).end();
+    else res.status(404).json({ error: "User not found" });
+  });
+
+  // Removes a user and everything they made. The owner can't be removed.
+  app.delete("/api/admin/users/:id", async (req, res) => {
+    if (/^\d{1,15}$/.test(req.params.id) && await store.deleteUser(req.params.id)) res.status(204).end();
+    else res.status(404).json({ error: "User not found" });
+  });
+
   app.get("/api/lists", async (req, res) => {
-    res.json(await store.allLists());
+    res.json(await store.allLists(userOf(res).id));
   });
 
   app.get("/api/lists/:id", async (req, res) => {
-    const list = await store.getList(req.params.id);
+    const list = await store.getList(req.params.id, userOf(res).id);
     if (list) res.json(list);
     else res.status(404).json({ error: "List not found" });
   });
 
   app.post("/api/lists", async (req, res) => {
-    res.status(201).json(await store.createList(parseList(req.body)));
+    res.status(201).json(await store.createList(parseList(req.body), userOf(res).id));
   });
 
   app.put("/api/lists/:id", async (req, res) => {
-    const list = await store.updateList(req.params.id, parseList(req.body));
+    const list = await store.updateList(req.params.id, parseList(req.body), userOf(res).id);
     if (list) res.json(list);
     else res.status(404).json({ error: "List not found" });
   });
 
   app.delete("/api/lists/:id", async (req, res) => {
-    if (await store.deleteList(req.params.id)) res.status(204).end();
+    if (await store.deleteList(req.params.id, userOf(res).id)) res.status(204).end();
     else res.status(404).json({ error: "List not found" });
   });
 
@@ -135,7 +277,7 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
     if (typeof view !== "string" || !viewDef(view)) {
       throw new BadRequest(`view must be one of ${VIEW_DEFS.map((def) => def.name).join(", ")}`);
     }
-    const code = await store.createShare(req.params.id, view);
+    const code = await store.createShare(req.params.id, view, userOf(res).id);
     if (code) res.status(201).json({ code, view, link: `s/${code}` });
     else res.status(404).json({ error: "List not found" });
   });
@@ -160,12 +302,13 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
     const to = req.body?.to;
     if (typeof view !== "string" || !viewDef(view)) throw new BadRequest("view isn't a view definition");
     if (typeof to !== "string" || !CONTACT.test(to)) throw new BadRequest("to must be a contact's name");
-    const list = await store.getList(req.params.id);
+    const user = userOf(res);
+    const list = await store.getList(req.params.id, user.id);
     if (!list) {
       res.status(404).json({ error: "List not found" });
       return;
     }
-    const code = await store.createShare(list.id, view);
+    const code = await store.createShare(list.id, view, user.id);
     if (!code) {
       res.status(404).json({ error: "List not found" });
       return;
@@ -175,7 +318,7 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
       await mail.send({ id: `joeschedule-${code}-${to}`, to, subject: list.name.slice(0, 40), text: list.name, link });
     } catch (err) {
       console.error("Sending a list failed:", err);
-      await store.turnOffShare(code);
+      await store.turnOffShare(code, user.id);
       res.status(502).json({ error: "Couldn't send it right now. Try again later, or copy the link instead." });
       return;
     }
@@ -183,13 +326,14 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
   });
 
   app.delete("/api/shares/:code", async (req, res) => {
-    if (SHARE_CODE.test(req.params.code) && await store.turnOffShare(req.params.code)) res.status(204).end();
+    if (SHARE_CODE.test(req.params.code) && await store.turnOffShare(req.params.code, userOf(res).id)) res.status(204).end();
     else res.status(404).json({ error: "Share not found" });
   });
 
-  async function sendShare(res: Response, listId: string | null, view: string, base: string, key: string) {
+  // A shared link shows any list (its code is the permission); a preview only the user's own.
+  async function sendShare(res: Response, listId: string | null, view: string, base: string, key: string, userId?: string) {
     const def = viewDef(view);
-    const list = def && listId && /^[1-9]\d{0,17}$/.test(listId) ? await store.getList(listId) : null;
+    const list = def && listId && /^[1-9]\d{0,17}$/.test(listId) ? await store.getList(listId, userId) : null;
     res.set({
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-cache",
@@ -209,11 +353,11 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
 
   // The owner's preview of a list with any definition, before making a link.
   app.get("/v/:list", async (req, res) => {
-    await sendShare(res, req.params.list, DEFAULT_VIEW, "../", `preview:${req.params.list}:${DEFAULT_VIEW}`);
+    await sendShare(res, req.params.list, DEFAULT_VIEW, "../", `preview:${req.params.list}:${DEFAULT_VIEW}`, userOf(res).id);
   });
   app.get("/v/:list/:view", async (req, res) => {
     const { list, view } = req.params;
-    await sendShare(res, list, view, "../../", `preview:${list}:${view}`);
+    await sendShare(res, list, view, "../../", `preview:${list}:${view}`, userOf(res).id);
   });
 
   app.get("/api/video-info", async (req, res) => {
@@ -273,12 +417,6 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
     const type = pictureType(data);
     if (!type) throw new BadRequest("That search result isn't a picture");
     res.status(201).json({ picture: `pictures/${await store.savePicture(data, type)}` });
-  });
-
-  // Who's logged in. There's no login yet, so it's always the owner, marked as a stand-in.
-  // When login is built, only this changes; the page's profile button already uses it.
-  app.get("/api/me", (req, res) => {
-    res.json({ name: "Frank M", initials: "FM", real: false });
   });
 
   // Whether the AI button gets real answers, so its form can say so.

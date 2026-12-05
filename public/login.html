@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sign in – JoeSchedule</title>
+  <link rel="icon" href="samples/star.svg">
+  <link rel="stylesheet" href="account.css">
+</head>
+<body>
+  <main class="sign-in">
+    <h1>JoeSchedule</h1>
+
+    <form id="login-form" class="card" hidden>
+      <h2>Sign in</h2>
+      <label>Email <input id="login-email" type="email" autocomplete="username" required></label>
+      <label>Password <input id="login-password" type="password" autocomplete="current-password" required></label>
+      <p id="login-message" class="message" role="status" aria-live="polite"></p>
+      <button type="submit" class="primary">Sign in</button>
+      <p class="muted">Forgot your password? Email us and we'll send you a new setup link.</p>
+    </form>
+
+    <form id="setup-form" class="card" hidden>
+      <h2 id="setup-title">Welcome</h2>
+      <p class="muted">Pick a password for <strong id="setup-email"></strong>. You'll use it with your email to sign in.</p>
+      <input id="setup-username" type="email" autocomplete="username" hidden>
+      <label>Password <input id="setup-password" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Type it again <input id="setup-again" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p id="setup-message" class="message" role="status" aria-live="polite"></p>
+      <button type="submit" class="primary">Save password and start</button>
+    </form>
+  </main>
+  <script type="module" src="build/login.js"></script>
+</body>
+</html>

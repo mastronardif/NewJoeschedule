@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Users – JoeSchedule</title>
+  <link rel="icon" href="samples/star.svg">
+  <link rel="stylesheet" href="account.css">
+</head>
+<body>
+  <main class="admin">
+    <div class="admin-top">
+      <h1>JoeSchedule users</h1>
+      <a href="./">Back to the app</a>
+    </div>
+
+    <section class="card" aria-labelledby="add-title">
+      <h2 id="add-title">Add a user</h2>
+      <p class="muted" style="margin-bottom:12px">After someone pays, add them here. You'll get an email to send them
+        with a setup link, good for 7 days, where they pick their own password.</p>
+      <form id="add-form" class="add-form">
+        <label>Name <input id="add-name" type="text" maxlength="200" autocomplete="off" required></label>
+        <label>Email <input id="add-email" type="email" maxlength="200" autocomplete="off" required></label>
+        <label>Paid until <input id="add-paid" type="date"></label>
+        <button type="submit" class="primary">Add user</button>
+      </form>
+      <p id="add-message" class="message" role="status" aria-live="polite"></p>
+
+      <div id="setup" class="setup" hidden>
+        <strong id="setup-title"></strong>
+        <textarea id="setup-letter" aria-label="Email to send"></textarea>
+        <div class="setup-buttons">
+          <a id="setup-mail" class="button primary">Open in my email</a>
+          <button id="setup-copy" type="button">Copy the email</button>
+          <button id="setup-copy-link" type="button">Copy just the link</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="users-title">
+      <h2 id="users-title">Users</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Paid until</th><th>Lists</th><th></th></tr></thead>
+          <tbody id="users"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="build/admin.js"></script>
+</body>
+</html>

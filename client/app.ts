@@ -538,15 +538,21 @@ const resetColumns = setUpColumns(
 
 // The profile button: initials at the top right, and a small card when clicked.
 const profile = $("profile") as HTMLDialogElement;
-storage.me().then(({ name, initials, real }) => {
+storage.me().then(({ name, initials, email, admin }) => {
   $("profile-open").textContent = initials;
   $("profile-open").title = `${name}: profile`;
   $("profile-open").setAttribute("aria-label", `Profile for ${name}`);
   $("profile-initials").textContent = initials;
   $("profile-name").textContent = name;
-  $("profile-note").textContent = real ? "Signed in" : "Login isn't built yet, so everyone here is you for now.";
+  $("profile-note").textContent = `Signed in as ${email}`;
+  $("profile-users").hidden = !admin;
   $("profile-open").hidden = false;
+  storage.watchUser(email);
 }).catch(() => {});
+$("profile-signout").addEventListener("click", async () => {
+  await storage.logout();
+  location.href = "login.html";
+});
 $("profile-open").addEventListener("click", () => profile.showModal());
 $("profile-close").addEventListener("click", () => profile.close());
 // A click outside the card closes it, like a menu.

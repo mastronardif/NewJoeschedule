@@ -119,9 +119,26 @@ Three columns:
 - **Web search, later:** add Brave or Pixabay through their official APIs as other choices in
   `client/picture-search.ts`. Their keys go in the laptop's `.env`.
 - **Agents:** a revocable key per agent, drafts for review, and version history.
-- **Login:** none while it's local and single-user, but a real login before it goes public.
-  Until then, `GET /api/me` always answers "Frank M" (`real: false`), and the FM button at the top
-  right opens a profile card from it (2026-12-01). Login only has to change that route.
+- **Login and users (built 2026-12-05):** email and password, with each user seeing only their own
+  lists plus the shared categories and Library. It's the old site's flow made safer: the old site
+  emailed a registration key and later the password itself.
+  - **Adding a user (semi-automatic):** after someone pays, the owner adds them on `admin.html`
+    (Users, in the profile card) with name, email and "paid until", a year on by default. The page
+    writes the email to send, with a one-time setup link good for 7 days; "Open in my email" fills
+    it in. The user picks their own password there. "New setup link" covers lost links and
+    forgotten passwords. "+1 year" records a renewal.
+  - **Command line:** `scripts/add-user.ts`, run in the container, does the same. That's how the
+    owner's admin account was made. The first admin gets the lists made before login.
+  - **New users** start with copies of the sample lists.
+  - **Safety:** scrypt password hashes. Sessions last 30 days in an HttpOnly, Secure, SameSite=Lax
+    cookie on `/joeschedule/` only. Tokens are stored only as hashes. 5 wrong passwords lock an
+    email for 15 minutes.
+  - **Still public:** `/s/<code>` share links and `/pictures/<id>`.
+  - **Later:**
+    - Enforce "paid until" (the free plan's limits).
+    - Email setup links automatically, once MailGateway can send to a new address.
+    - Let users change their own password while signed in.
+    - Make picture ids hard to guess, since pictures are public by id.
 - **Old data:** members' pictures and lists stay on the Pair web server and are never imported,
   including Bucci's, which is treated as a member.
 - **Old library (started 2026-12-03):** the old site's shared library comes over, one set at a
@@ -215,8 +232,6 @@ matters most, possibly with a companion iPhone app that uses this app's API.
   Also move the AI popup and picture picker out of `client/app.ts` into `client/ai.ts`. These are
   straight moves with no change in behavior.
 
-- Laptop: the app has no login, and anyone on the home Wi-Fi can reach Nginx. Use sample data only
-  there until login is built.
 - Laptop: the frontend must keep using relative URLs because Nginx strips the path prefix. Nginx
   allows 6 MB bodies on `/joeschedule/`, set in OpenHost's `default.conf`.
 - Backups: lists and saved pictures are only on the laptop. Back up its JoeSchedule Postgres.

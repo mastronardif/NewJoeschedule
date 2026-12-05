@@ -25,10 +25,14 @@ let base: string;
 const aiPrompts: string[] = [];
 const sentMail: Message[] = [];
 
-async function call(method: string, path: string, body?: unknown) {
+// The signed-in owner's session cookie, made in before(). Every call sends it unless told otherwise.
+let ownerCookie = "";
+let ownerId = "";
+
+async function call(method: string, path: string, body?: unknown, cookie = ownerCookie) {
   const response = await fetch(base + path, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Cookie: cookie },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await response.text();
@@ -50,6 +54,9 @@ before(async () => {
   await store.migrate();
   await store.seedIfEmpty();
   await store.seedIfEmpty();
+  // The owner, signed in. Adding the first admin gives them the lists made before login.
+  ({ id: ownerId } = await store.addUser({ name: "Frank M", email: "owner@example.test", admin: true }));
+  ownerCookie = `joeschedule_session=${await store.createSession(ownerId)}`;
   await new Promise<void>((resolve) => {
     const fakeSearch = async (words: string, page: number) => {
       if (words === "broken") throw new Error("Bing is down");
@@ -185,7 +192,7 @@ test("bad input is refused", async () => {
 test("malformed JSON gets a clean error", async () => {
   const response = await fetch(`${base}api/lists`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Cookie: ownerCookie },
     body: "{not json",
   });
   assert.equal(response.status, 400);
@@ -252,7 +259,7 @@ test("video info comes back for video links and is refused for others", async ()
 
 
 async function upload(body: Buffer, type = "image/png") {
-  const response = await fetch(`${base}api/pictures`, { method: "POST", headers: { "Content-Type": type }, body: new Uint8Array(body) });
+  const response = await fetch(`${base}api/pictures`, { method: "POST", headers: { "Content-Type": type, Cookie: ownerCookie }, body: new Uint8Array(body) });
   return { status: response.status, body: await response.json() };
 }
 
@@ -357,11 +364,10 @@ test("a search picture is copied only from Bing's picture servers", async () => 
 test("the AI button can tell whether its answers are real", async () => {
   // The tests use a fake AI, so the server reports practice answers unless told otherwise.
   assert.deepEqual((await call("GET", "api/ask-ai")).body, { real: false });
-  assert.deepEqual((await call("GET", "api/me")).body, { name: "Frank M", initials: "FM", real: false });
 });
 
 async function page(path: string) {
-  const response = await fetch(base + path);
+  const response = await fetch(base + path, { headers: { Cookie: ownerCookie } });
   return { status: response.status, html: await response.text(), headers: response.headers };
 }
 
@@ -438,9 +444,9 @@ test("a share code that's already taken is replaced by a fresh one", async () =>
   const store = createStore(pool);
   const { body: list } = await call("POST", "api/lists", { name: "Codes", rows: [] });
   const codes = ["aaaaaaaa", "aaaaaaaa", "bbbbbbbb"];
-  assert.equal(await store.createShare(list.id, "def.list", () => codes.shift()!), "aaaaaaaa");
-  assert.equal(await store.createShare(list.id, "def.list", () => codes.shift()!), "bbbbbbbb");
-  assert.equal(await store.createShare("999999999", "def.list", () => "cccccccc"), null);
+  assert.equal(await store.createShare(list.id, "def.list", ownerId, () => codes.shift()!), "aaaaaaaa");
+  assert.equal(await store.createShare(list.id, "def.list", ownerId, () => codes.shift()!), "bbbbbbbb");
+  assert.equal(await store.createShare("999999999", "def.list", ownerId, () => "cccccccc"), null);
 });
 
 test("a list's link can be sent to a contact through MailGateway", async () => {
@@ -473,7 +479,7 @@ test("library sets are read-only categories, and importing one again replaces it
   const first = await store.replaceCategory({ name: "Bathroom", group: "Library", rows: [row] });
   const second = await store.replaceCategory({ name: "Bathroom", group: "Library", rows: [row, row] });
   assert.notEqual(first, second);
-  assert.equal((await fetch(`${base}api/lists/${first}`)).status, 404);
+  assert.equal((await call("GET", `api/lists/${first}`)).status, 404);
 
   const { body: summaries } = await call("GET", "api/lists");
   const library = summaries.filter((item: { group: string }) => item.group === "Library");
@@ -483,4 +489,166 @@ test("library sets are read-only categories, and importing one again replaces it
 
   const edit = await call("PUT", `api/lists/${second}`, { name: "Mine now", rows: [] });
   assert.equal(edit.status, 409);
+});
+
+// Users and signing in
+
+const cookieFrom = (response: Response) => (response.headers.get("set-cookie") ?? "").split(";")[0];
+
+async function post(path: string, body: unknown, cookie = "") {
+  return fetch(base + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify(body),
+  });
+}
+
+// Adds a user as the owner, uses their setup link, and returns their cookie.
+async function newUser(name: string, email: string) {
+  const added = await call("POST", "api/admin/users", { name, email, paidUntil: "2027-12-05" });
+  assert.equal(added.status, 201);
+  const token = new URL(added.body.link).searchParams.get("invite")!;
+  const set = await post("api/set-password", { token, password: "a good password" });
+  assert.equal(set.status, 204);
+  return { id: added.body.id as string, cookie: cookieFrom(set), token };
+}
+
+test("without signing in, only shared links, pictures and the sign-in page work", async () => {
+  assert.equal((await call("GET", "api/lists", undefined, "")).status, 401);
+  assert.equal((await call("GET", "api/me", undefined, "")).status, 401);
+  assert.equal((await call("GET", "api/admin/users", undefined, "")).status, 401);
+  assert.equal((await call("GET", "api/lists", undefined, "joeschedule_session=made-up")).status, 401);
+  assert.equal((await fetch(`${base}v/1`)).status, 401);
+  for (const path of ["login.html", "build/login.js", "admin.html", "build/admin.js", "account.css"]) {
+    assert.equal((await fetch(base + path)).status, 200, path);
+  }
+  const { body: list } = await call("POST", "api/lists", { name: "Public", rows: [] });
+  const { body: share } = await call("POST", `api/lists/${list.id}/shares`, {});
+  assert.equal((await fetch(base + share.link)).status, 200);
+});
+
+test("the owner adds a user, who sets a password with their link and gets their own lists", async () => {
+  const pat = await newUser("Pat Smith", "Pat@Example.test");
+  assert.deepEqual((await call("GET", "api/me", undefined, pat.cookie)).body,
+    { name: "Pat Smith", email: "Pat@Example.test", admin: false, initials: "PS" });
+
+  // The link works once.
+  assert.equal((await post("api/set-password", { token: pat.token, password: "another password" })).status, 404);
+  assert.equal((await call("GET", `api/invite?token=${pat.token}`)).status, 404);
+
+  // Pat starts with copies of the sample lists, and sees the categories, but none of the owner's lists.
+  const { body: patLists } = await call("GET", "api/lists", undefined, pat.cookie);
+  const { body: ownerLists } = await call("GET", "api/lists");
+  const own = (lists: { kind: string; id: string }[]) => lists.filter((item) => item.kind === "list").map((item) => item.id);
+  assert.equal(own(patLists).length, SAMPLE_LISTS.length);
+  assert.ok(own(patLists).every((id: string) => !own(ownerLists).includes(id)));
+  assert.equal(patLists.filter((item: { kind: string }) => item.kind === "category").length,
+    ownerLists.filter((item: { kind: string }) => item.kind === "category").length);
+
+  // The owner's lists are out of Pat's reach, and the other way round.
+  const ownerList = own(ownerLists)[0];
+  assert.equal((await call("GET", `api/lists/${ownerList}`, undefined, pat.cookie)).status, 404);
+  assert.equal((await call("PUT", `api/lists/${ownerList}`, { name: "Mine", rows: [] }, pat.cookie)).status, 404);
+  assert.equal((await call("DELETE", `api/lists/${ownerList}`, undefined, pat.cookie)).status, 404);
+  assert.equal((await call("POST", `api/lists/${ownerList}/shares`, {}, pat.cookie)).status, 404);
+  assert.equal((await call("POST", `api/lists/${ownerList}/send`, { to: "mom" }, pat.cookie)).status, 404);
+  assert.equal((await fetch(`${base}v/${ownerList}`, { headers: { Cookie: pat.cookie } })).status, 404);
+  assert.equal((await call("GET", `api/lists/${own(patLists)[0]}`)).status, 404);
+  const { body: share } = await call("POST", `api/lists/${ownerList}/shares`, {});
+  assert.equal((await call("DELETE", `api/shares/${share.code}`, undefined, pat.cookie)).status, 404);
+
+  // Pat's own lists work as usual.
+  const made = await call("POST", "api/lists", { name: "Pat's list", rows: [] }, pat.cookie);
+  assert.equal(made.status, 201);
+  assert.equal((await call("GET", `api/lists/${made.body.id}`, undefined, pat.cookie)).body.name, "Pat's list");
+
+  // Only the owner adds users.
+  assert.equal((await call("GET", "api/admin/users", undefined, pat.cookie)).status, 403);
+  assert.equal((await call("POST", "api/admin/users", { name: "X", email: "x@example.test" }, pat.cookie)).status, 403);
+
+  const { body: users } = await call("GET", "api/admin/users");
+  const listed = users.find((user: { id: string }) => user.id === pat.id);
+  assert.deepEqual({ ...listed, createdAt: "" }, {
+    id: pat.id, name: "Pat Smith", email: "Pat@Example.test", admin: false, paidUntil: "2027-12-05",
+    hasPassword: true, listCount: SAMPLE_LISTS.length + 1, createdAt: "",
+  });
+});
+
+test("adding a user checks the name, email and date, and an email can't be used twice", async () => {
+  const bad = [
+    { name: "", email: "a@example.test" },
+    { name: "A", email: "not an email" },
+    { name: "A", email: "a@example.test", paidUntil: "next year" },
+  ];
+  for (const body of bad) assert.equal((await call("POST", "api/admin/users", body)).status, 400, JSON.stringify(body));
+  assert.equal((await call("POST", "api/admin/users", { name: "Sam", email: "sam@example.test" })).status, 201);
+  assert.equal((await call("POST", "api/admin/users", { name: "Sam again", email: "SAM@example.test" })).status, 409);
+});
+
+test("setup links: who they're for, short passwords, and a new link replacing the old one", async () => {
+  const added = await call("POST", "api/admin/users", { name: "Lee", email: "lee@example.test" });
+  const first = new URL(added.body.link).searchParams.get("invite")!;
+  assert.equal(new URL(added.body.link).origin + new URL(added.body.link).pathname, "https://example.test/joeschedule/login.html");
+  assert.deepEqual((await call("GET", `api/invite?token=${first}`, undefined, "")).body, { name: "Lee", email: "lee@example.test" });
+  assert.equal((await post("api/set-password", { token: first, password: "short" })).status, 400);
+
+  const again = await call("POST", `api/admin/users/${added.body.id}/invite`);
+  const second = new URL(again.body.link).searchParams.get("invite")!;
+  assert.equal((await post("api/set-password", { token: first, password: "a good password" })).status, 404);
+  assert.equal((await post("api/set-password", { token: second, password: "a good password" })).status, 204);
+  assert.equal((await call("POST", "api/admin/users/99999999/invite")).status, 404);
+});
+
+test("signing in and out", async () => {
+  const kim = await newUser("Kim", "kim@example.test");
+  assert.equal((await post("api/login", { email: "kim@example.test", password: "wrong password" })).status, 401);
+  assert.equal((await post("api/login", { email: "nobody@example.test", password: "a good password" })).status, 401);
+  // A user who hasn't used their setup link yet can't sign in.
+  await call("POST", "api/admin/users", { name: "New", email: "new@example.test" });
+  assert.equal((await post("api/login", { email: "new@example.test", password: "" })).status, 401);
+
+  const login = await post("api/login", { email: " KIM@example.test ", password: "a good password" });
+  assert.equal(login.status, 204);
+  assert.match(login.headers.get("set-cookie") ?? "",
+    /^joeschedule_session=[\w-]{43}; Path=\/joeschedule\/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000$/);
+  const cookie = cookieFrom(login);
+  assert.equal((await call("GET", "api/me", undefined, cookie)).status, 200);
+
+  const out = await post("api/logout", {}, cookie);
+  assert.equal(out.status, 204);
+  assert.match(out.headers.get("set-cookie") ?? "", /^joeschedule_session=; .*Max-Age=0$/);
+  assert.equal((await call("GET", "api/me", undefined, cookie)).status, 401);
+  // Signing out of one browser leaves the others signed in.
+  assert.equal((await call("GET", "api/me", undefined, kim.cookie)).status, 200);
+});
+
+test("after 5 wrong passwords, an email has to wait", async () => {
+  await newUser("Max", "max@example.test");
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await post("api/login", { email: "max@example.test", password: `wrong ${i}` })).status, 401);
+  }
+  assert.equal((await post("api/login", { email: "max@example.test", password: "a good password" })).status, 429);
+});
+
+test("the owner can change when a subscription runs out", async () => {
+  const { id } = await newUser("Ann", "ann@example.test");
+  assert.equal((await call("PUT", `api/admin/users/${id}/paid-until`, { paidUntil: "2028-12-05" })).status, 204);
+  assert.equal((await call("PUT", `api/admin/users/${id}/paid-until`, { paidUntil: "soon" })).status, 400);
+  assert.equal((await call("PUT", "api/admin/users/99999999/paid-until", { paidUntil: null })).status, 404);
+  const { body: users } = await call("GET", "api/admin/users");
+  assert.equal(users.find((user: { id: string }) => user.id === id).paidUntil, "2028-12-05");
+});
+
+test("the owner can remove a user, but not themselves", async () => {
+  const { id } = await newUser("Gone", "gone@example.test");
+  assert.equal((await call("DELETE", `api/admin/users/${id}`)).status, 204);
+  assert.equal((await call("DELETE", `api/admin/users/${id}`)).status, 404);
+  assert.equal((await call("DELETE", "api/admin/users/abc")).status, 404);
+  const { body: users } = await call("GET", "api/admin/users");
+  assert.ok(!users.some((user: { id: string }) => user.id === id));
+  const { body: lists } = await call("GET", "api/lists");
+  assert.ok(lists.length > 0, "the owner's lists stay");
+  const self = await call("DELETE", `api/admin/users/${ownerId}`);
+  assert.equal(self.status, 409);
+  assert.equal(self.body.error, "The owner can't be removed");
 });
