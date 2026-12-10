@@ -449,21 +449,48 @@ function renderRows() {
         },
       }),
       videoPicture(row, "row-picture"),
-      el("input", {
-        type: "text",
+      el("textarea", {
         class: "row-text",
+        rows: 1,
         value: row.text,
         maxLength: 2000,
         placeholder: "Text",
-        "aria-label": `Text for ${position}`,
+        title: "Ctrl+Enter starts a new line",
+        "aria-label": `Text for ${position}. Ctrl+Enter starts a new line.`,
+        onkeydown: newLineOnCtrlEnter,
         oninput: (event: Event) => {
           row.text = valueOf(event);
+          fitHeight(event.target as HTMLTextAreaElement);
           markDirty();
         },
       }),
     );
   }));
   $button("paste-row").disabled = !state.clipboard;
+  if (!sizesItself()) for (const box of $("rows").querySelectorAll<HTMLTextAreaElement>(".row-text")) fitHeight(box);
+}
+
+// A row's words stay one line unless asked: Enter alone does nothing, as before, and
+// Ctrl+Enter (Cmd+Enter on a Mac) or Shift+Enter starts a new line.
+function newLineOnCtrlEnter(event: KeyboardEvent) {
+  if (event.key !== "Enter" || event.isComposing) return;
+  const box = event.target as HTMLTextAreaElement;
+  if (event.shiftKey) return;
+  event.preventDefault();
+  if (!event.ctrlKey && !event.metaKey) return;
+  if (box.value.length >= box.maxLength) return;
+  box.setRangeText("\n", box.selectionStart, box.selectionEnd, "end");
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+// The text box grows with its lines. Browsers with field-sizing do it in CSS.
+function sizesItself() {
+  return CSS.supports("field-sizing", "content");
+}
+function fitHeight(box: HTMLTextAreaElement) {
+  if (sizesItself()) return;
+  box.style.height = "auto";
+  box.style.height = `${box.scrollHeight + 2}px`;
 }
 
 function renderListFields() {

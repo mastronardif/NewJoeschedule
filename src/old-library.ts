@@ -55,6 +55,49 @@ export const OLD_PICTURE_SETS: Record<string, string> = {
 
 export const oldPictureSetLink = (file: string) => `${OLD_SITE}/cgi/ngfop/pics/${file}`;
 
+// The old site's 35 shared schedules, as its Library menu (schs.pl) listed them. They're ready-made
+// step lists, such as Wash your hair, everyone could open: not any member's own lists.
+// "sandwhich" is fixed here; the old menu spelled it that way.
+export const OLD_SCHEDULES: Record<string, string> = {
+  "Letters": "schlettersuc.xml",
+  "Class Schedule": "sch102686767.xml",
+  "Class Choice Board": "sch102686968.xml",
+  "School Communication Forms": "sch15704716.xml",
+  "Social questions": "sch97178354.xml",
+  "Changing the sheets": "sch12875936.xml",
+  "Doing laundry": "sch13217963.xml",
+  "Make your bed": "sch12847280.xml",
+  "Clearing the table": "sch14650544.xml",
+  "Sweeping": "sch12962084.xml",
+  "Feed the dog": "sch12849374.xml",
+  "Wash your hair": "sch12651741.xml",
+  "Washing hands": "sch12692642.xml",
+  "Washing hands (boy)": "sch15488083.xml",
+  "Go to the bathroom": "sch15429316.xml",
+  "Call 9-1-1": "sch12759921.xml",
+  "Call Grandma": "sch12760440.xml",
+  "Fix breakfast": "sch12960307.xml",
+  "Fix lunch": "sch14570579.xml",
+  "Get dressed": "sch12759167.xml",
+  "Get dressed (winter)": "sch15514559.xml",
+  "Trains": "sch13002058.xml",
+  "Blocks": "sch13001859.xml",
+  "Puzzle": "sch13001792.xml",
+  "Play house": "sch13001677.xml",
+  "Color": "sch15167474.xml",
+  "Make a sundae": "sch13084897.xml",
+  "Make Chocolate Chip Cookies": "sch12686642.xml",
+  "Make a peanut butter and jelly sandwich": "sch12008232.xml",
+  "Make a milkshake": "sch14569362.xml",
+  "Morning routine": "sch12960175.xml",
+  "Night time routine": "sch12960076.xml",
+  "Packing bag for school": "sch12865762.xml",
+  "Hang up coat": "sch12921224.xml",
+  "Doing homework": "sch12848803.xml",
+};
+
+export const oldScheduleLink = (file: string) => `${OLD_SITE}/cgi/ngfop/schs/${file}`;
+
 // Words for pictures that had none on the old site, by the picture's old path. Each was looked at.
 export const OLD_PICTURE_WORDS: Record<string, string> = {
   "/cgi/ngfop/members/Sussina/mx020074.jpg": "Bathroom",

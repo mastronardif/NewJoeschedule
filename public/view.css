@@ -80,7 +80,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 }
 .step .video-picture { max-width: 100%; }
 .step-picture.missing { width: 200px; height: 120px; }
-.step-text { font-size: 22px; text-align: center; overflow-wrap: anywhere; }
+/* pre-line keeps the line breaks made with Ctrl+Enter in the editor. */
+.step-text { font-size: 22px; text-align: center; overflow-wrap: anywhere; white-space: pre-line; }
 
 /* Cards: business-card size, as on the old site, two across on letter paper. */
 .cards {
@@ -105,7 +106,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
   break-inside: avoid;
 }
 .card-picture { display: block; max-width: 100%; height: 1.35in; object-fit: contain; }
-.card-text { font-size: 15px; text-align: center; line-height: 1.2; }
+.card-text { font-size: 15px; text-align: center; line-height: 1.2; white-space: pre-line; }
 
 .empty { display: block; }
 .step-picture.empty, .card-picture.empty { visibility: hidden; }

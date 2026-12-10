@@ -32,18 +32,55 @@ function rowHtml(row: Row, index: number, def: ViewDef) {
   return `<li class="step" data-row="${index}">${inside}</li>`;
 }
 
-function page(title: string, base: string, body: string, data = "") {
+// A shared link can go on a phone's home screen as its own app, which opens that one schedule,
+// even offline. The manifest names it, and the phone's own Add to Home Screen does the rest.
+function installHtml(manifest: string, name: string) {
+  return `
+  <link rel="manifest" href="${escapeHtml(manifest)}">
+  <meta name="theme-color" content="${THEME_COLOR}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="${escapeHtml(shortName(name))}">
+  <link rel="apple-touch-icon" href="icons/star-180.png">`;
+}
+
+const THEME_COLOR = "#f4f5f2";
+
+// Home screens show about 12 letters under an icon.
+const shortName = (name: string) => (name.length > 12 ? `${name.slice(0, 11).trimEnd()}…` : name) || "JoeSchedule";
+
+// The manifest for a shared link's page, served next to it at s/<code>/manifest.webmanifest.
+// Its links are relative to the manifest, and the start page is the link itself, which also
+// makes each shared link a separate app on the phone.
+export function shareManifest(code: string, name: string) {
+  return {
+    name: name || "JoeSchedule",
+    short_name: shortName(name),
+    start_url: `../${code}`,
+    scope: "../",
+    display: "standalone",
+    background_color: THEME_COLOR,
+    theme_color: THEME_COLOR,
+    icons: [
+      { src: "../../icons/star-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "../../icons/star-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "../../icons/star-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  };
+}
+
+function page(title: string, base: string, body: string, data = "", head = "") {
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <base href="${escapeHtml(base)}">
   <title>${escapeHtml(title)}</title>
   <link rel="icon" href="samples/star.svg">
   <link rel="stylesheet" href="view.css">
-  <link rel="stylesheet" href="share.css">
+  <link rel="stylesheet" href="share.css">${head}
 </head>
 <body class="shared"${data}>
 ${body}
@@ -54,7 +91,8 @@ ${body}
 }
 
 // key names this share in the phone's storage, for remembering ticks and the current step.
-export function sharePage(list: List, def: ViewDef, { base, key }: { base: string; key: string }) {
+// manifest is given for shared links only: an owner's preview isn't for home screens.
+export function sharePage(list: List, def: ViewDef, { base, key, manifest }: { base: string; key: string; manifest?: string }) {
   const rows = list.rows.filter((row) => row.picture || row.video || row.text);
   const items = rows.length
     ? `<ol class="schedule shared-rows" id="rows">${rows.map((row, i) => rowHtml(row, i, def)).join("")}</ol>`
@@ -72,9 +110,10 @@ export function sharePage(list: List, def: ViewDef, { base, key }: { base: strin
   <main>
   ${items}
   ${tools}
+  ${manifest ? `<p class="install-tip" id="install-tip" hidden></p>` : ""}
   </main>`;
-  const data = ` data-template="${escapeHtml(def.template)}" data-key="${escapeHtml(key)}"`;
-  return page(`${list.name} - JoeSchedule`, base, body, data);
+  const data = ` data-template="${escapeHtml(def.template)}" data-key="${escapeHtml(key)}"${manifest ? ' data-offline="yes"' : ""}`;
+  return page(`${list.name} - JoeSchedule`, base, body, data, manifest ? installHtml(manifest, list.name) : "");
 }
 
 export function notFoundPage(base: string) {

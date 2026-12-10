@@ -4,7 +4,7 @@ import { isPictureLink, MAX_PICTURE_BYTES, WEB_LINK } from "../shared/links.ts";
 import type { ListInput, Row } from "../shared/types.ts";
 import { DEFAULT_VIEW, SHARE_CODE, VIEW_DEFS, viewDef } from "../shared/views.ts";
 import { defaultMailGateway, PUBLIC_URL } from "./mail-gateway.ts";
-import { notFoundPage, sharePage } from "./share-page.ts";
+import { notFoundPage, shareManifest, sharePage } from "./share-page.ts";
 import { AiAnswerError, AiUnavailableError, askAi, buildPrompt, MAX_ASK, parseAiList, usingRealAi } from "./ask-ai.ts";
 import type { AiList } from "./ask-ai.ts";
 import { pictureType } from "./pictures.ts";
@@ -331,7 +331,9 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
   });
 
   // A shared link shows any list (its code is the permission); a preview only the user's own.
-  async function sendShare(res: Response, listId: string | null, view: string, base: string, key: string, userId?: string) {
+  async function sendShare(
+    res: Response, listId: string | null, view: string, base: string, key: string, userId?: string, manifest?: string,
+  ) {
     const def = viewDef(view);
     const list = def && listId && /^[1-9]\d{0,17}$/.test(listId) ? await store.getList(listId, userId) : null;
     res.set({
@@ -342,13 +344,27 @@ export function createApp(store: Store, services: Partial<typeof SERVICES> = {})
       // The page's own files only, and pictures from https sites, since rows can link to them.
       "Content-Security-Policy": "default-src 'self'; img-src 'self' https:; base-uri 'self'; frame-ancestors 'none'; form-action 'none'",
     });
-    if (list && def) res.send(sharePage(list, def, { base, key }));
+    if (list && def) res.send(sharePage(list, def, { base, key, manifest }));
     else res.status(404).send(notFoundPage(base));
   }
 
   app.get("/s/:code", async (req, res) => {
-    const share = SHARE_CODE.test(req.params.code) ? await store.getShare(req.params.code) : null;
-    await sendShare(res, share?.listId ?? null, share?.view ?? "", "../", `share:${req.params.code}`);
+    const { code } = req.params;
+    const share = SHARE_CODE.test(code) ? await store.getShare(code) : null;
+    await sendShare(res, share?.listId ?? null, share?.view ?? "", "../", `share:${code}`, undefined, `s/${code}/manifest.webmanifest`);
+  });
+
+  // What a phone needs to put a shared link on its home screen. A turned-off link has none.
+  app.get("/s/:code/manifest.webmanifest", async (req, res) => {
+    const { code } = req.params;
+    const share = SHARE_CODE.test(code) ? await store.getShare(code) : null;
+    const list = share ? await store.getList(share.listId) : null;
+    if (!list) {
+      res.status(404).json({ error: "Share not found" });
+      return;
+    }
+    res.set({ "Content-Type": "application/manifest+json", "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" });
+    res.send(JSON.stringify(shareManifest(code, list.name)));
   });
 
   // The owner's preview of a list with any definition, before making a link.

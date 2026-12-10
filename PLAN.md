@@ -100,6 +100,18 @@ Three columns:
       network, so start MailGateway first.
     - **Without those settings:** the box offers Copy link only.
     - **Failures:** a send that fails turns its link off again.
+  - **On the phone's home screen (built 2026-12-07):** a shared link is a small PWA.
+    - **Manifest:** each link has its own at `s/<code>/manifest.webmanifest`, so Add to Home Screen
+      opens that one schedule, under the list's name with the star icon (`public/icons/`).
+      Previews (`/v/`) have none.
+    - **Offline:** `public/sw.js` (scope `s/` only, never the API or `/v/`) saves the page, its
+      styles and its pictures. It goes to the network first, so a phone with a connection always
+      gets the newest list; a turned-off link (404) is removed from the phone when next opened.
+    - **Tip:** iPhones get a quiet "Share, then Add to Home Screen" line; Android gets an
+      Add to home screen button.
+    - **Needs a real certificate:** browsers refuse service workers and installs over the HP's
+      self-signed https, so today the pages just work online. Tested through an SSH tunnel on
+      localhost: installable with no errors, and the list and pictures showed with the network off.
 - **Web search (done):** a Pictures search box in the Select column. The server reads Bing's
   results page (`src/picture-search.ts`) and the results show as Source rows, 30 per page, for
   point and shoot. Shooting a result saves a copy of Bing's thumbnail as a saved picture, fetched
@@ -148,13 +160,15 @@ Three columns:
     (`src/old-library.ts`) and saves each picture into the `pictures` table. Running it again
     replaces the set. Old pictures without words get words from `OLD_PICTURE_WORDS`, each one
     looked at first.
-  - **What's there:** 45 picture sets (the old Pictures menu, in `OLD_PICTURE_SETS`) and 35
-    shared schedules (the old Library menu, `schs.pl`).
-  - **Done:** Bathroom, 12 pictures.
+  - **What's there:** 45 picture sets (the old Pictures menu, in `OLD_PICTURE_SETS`, files in
+    `/cgi/ngfop/pics/`) and 35 shared schedules (the old Library menu `schs.pl`, in
+    `OLD_SCHEDULES`, files in `/cgi/ngfop/schs/`). Both use the same XML, and the script takes
+    either name; `--list` shows them all.
+  - **Done:** Bathroom (12 pictures); Wash your hair (8 rows, 2026-12-10).
   - **Pictures' rights:** many look like 2000s stock clip art (names like `pd…`, `cr…`, `mx…`).
     Check where they came from before charging for the library.
-  - **Later:** the 35 schedules, then list kinds (choice board, first/then, token board), games
-    and RDI-inspired cards.
+  - **Later:** the other 34 schedules and 44 picture sets, then list kinds (choice board,
+    first/then, token board), games and RDI-inspired cards.
 - **Privacy:** real photos of children and real lists stay out of git, and links stay out of search
   engines.
 

@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { importRows, oldPictureLink, parseOldList } from "../src/old-library.ts";
+import {
+  importRows, OLD_PICTURE_SETS, OLD_SCHEDULES, oldPictureLink, oldScheduleLink, parseOldList,
+} from "../src/old-library.ts";
+
+test("the old Library's 35 schedules are known by name, apart from the picture sets", () => {
+  assert.equal(Object.keys(OLD_SCHEDULES).length, 35);
+  assert.equal(oldScheduleLink(OLD_SCHEDULES["Wash your hair"]),
+    "https://www.joeschedule.com/cgi/ngfop/schs/sch12651741.xml");
+  // One name, one thing: the import script looks names up in both.
+  assert.deepEqual(Object.keys(OLD_SCHEDULES).filter((name) => OLD_PICTURE_SETS[name]), []);
+});
 
 const XML = `<?xml version="1.0" encoding="UTF-8"?>
 <data>

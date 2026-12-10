@@ -68,6 +68,50 @@ if (body.dataset.template === "steps" && rows.length) {
   show(at);
 }
 
+// Shared links work offline once opened: the service worker saves the page and its pictures.
+// It needs a real https certificate (or localhost); elsewhere the page just works online.
+if (body.dataset.offline === "yes" && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { scope: "s/" })
+    .then(() => navigator.serviceWorker.ready)
+    .then((registration) => {
+      const urls = [
+        location.href.split("#")[0],
+        ...[...document.querySelectorAll<HTMLImageElement>("img")].map((img) => img.src),
+        ...[...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet], link[rel=apple-touch-icon]")].map((link) => link.href),
+        ...[...document.querySelectorAll<HTMLScriptElement>("script[src]")].map((script) => script.src),
+      ].filter((url) => /^https?:/.test(url));
+      registration.active?.postMessage({ type: "keep", urls });
+    })
+    .catch(() => {
+      // No service worker (a self-signed certificate, private browsing): online only.
+    });
+}
+
+// A short tip for keeping this schedule on the phone. Android offers its own Install button;
+// iPhones only have Share → Add to Home Screen, so the tip says that. Hidden once it's installed.
+const tip = document.getElementById("install-tip");
+const installed = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone;
+if (tip && !installed) {
+  const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (iPhone) {
+    tip.textContent = "To keep this schedule on your phone, tap Share, then Add to Home Screen.";
+    tip.hidden = false;
+  }
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    const prompt = event as Event & { prompt(): Promise<void> };
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Add to home screen";
+    button.addEventListener("click", () => {
+      prompt.prompt().catch(() => {});
+      tip.hidden = true;
+    });
+    tip.replaceChildren("Keep this schedule on your phone: ", button);
+    tip.hidden = false;
+  });
+}
+
 const boxes = [...document.querySelectorAll<HTMLInputElement>("#rows input[type=checkbox]")];
 if (boxes.length) {
   const ticked = new Set(load<number[]>("ticks", []));

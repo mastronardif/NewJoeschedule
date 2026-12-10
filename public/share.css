@@ -35,7 +35,24 @@
 .chore.done .step-text { text-decoration: line-through; }
 .chore-tools { max-width: 760px; margin: 0 auto; padding: 0 16px 24px; text-align: center; }
 
+/* The home-screen tip: small and quiet, under everything, so it never gets in a child's way. */
+.install-tip {
+  max-width: 760px;
+  margin: 8px auto 0;
+  padding: 0 16px calc(20px + env(safe-area-inset-bottom));
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+}
+.install-tip[hidden] { display: none; }
+.install-tip button { margin-left: 4px; }
+
+/* Opened from the home screen: no browser bar, so keep clear of the phone's notch. */
+@media (display-mode: standalone) {
+  .view-top { padding-top: calc(12px + env(safe-area-inset-top)); }
+}
+
 @media print {
-  .np-nav, .chore-tools { display: none; }
+  .np-nav, .chore-tools, .install-tip { display: none; }
   .np-on .step { display: flex; }
 }

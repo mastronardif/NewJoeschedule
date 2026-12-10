@@ -438,6 +438,42 @@ test("shared links can be previewed, refused, turned off, and go when the list d
   const { body: { code: other } } = await call("POST", `api/lists/${list.id}/shares`, { view: "def.list" });
   await call("DELETE", `api/lists/${list.id}`);
   assert.equal((await page(`s/${other}`)).status, 404, "deleted with its list");
+  assert.equal((await fetch(`${base}s/${other}/manifest.webmanifest`)).status, 404, "no manifest either");
+});
+
+test("a row's words keep their line breaks, saved and shared", async () => {
+  const { body: list } = await call("POST", "api/lists", { name: "Lines", rows: [{ text: "Wash hair\nthen rinse " }] });
+  assert.equal((await call("GET", `api/lists/${list.id}`)).body.rows[0].text, "Wash hair\nthen rinse");
+  const { body: { code } } = await call("POST", `api/lists/${list.id}/shares`, {});
+  assert.match((await page(`s/${code}`)).html, /<p class="step-text">Wash hair\nthen rinse<\/p>/);
+});
+
+test("a shared link can go on a phone's home screen; a preview can't", async () => {
+  const { body: list } = await call("POST", "api/lists", { name: "Morning routine at home", rows: [{ text: "Wake up" }] });
+  const { body: { code } } = await call("POST", `api/lists/${list.id}/shares`, { view: "def.np" });
+  const shared = (await page(`s/${code}`)).html;
+  assert.match(shared, new RegExp(`<link rel="manifest" href="s/${code}/manifest.webmanifest">`));
+  assert.match(shared, /apple-touch-icon/);
+  assert.match(shared, /data-offline="yes"/);
+  assert.match(shared, /id="install-tip"/);
+  const preview = (await page(`v/${list.id}`)).html;
+  assert.doesNotMatch(preview, /manifest|data-offline|install-tip/);
+
+  // No sign-in needed, like the link itself.
+  const response = await fetch(`${base}s/${code}/manifest.webmanifest`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^application\/manifest\+json/);
+  const manifest = await response.json();
+  assert.equal(manifest.name, "Morning routine at home");
+  assert.equal(manifest.short_name, "Morning rou…");
+  assert.equal(manifest.start_url, `../${code}`);
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some((icon: { sizes: string }) => icon.sizes === "512x512"));
+  assert.equal((await fetch(`${base}s/zzzzzzzz/manifest.webmanifest`)).status, 404);
+
+  for (const file of ["sw.js", "icons/star-192.png", "icons/star-512.png", "icons/star-180.png"]) {
+    assert.equal((await fetch(base + file)).status, 200, file);
+  }
 });
 
 test("a share code that's already taken is replaced by a fresh one", async () => {
